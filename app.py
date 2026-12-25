@@ -150,6 +150,15 @@ class Page(h.BaseHTTPRequestHandler):
    return self.send(f,{'.png':'image/png','.json':'application/json'}.get(f.suffix,'application/octet-stream'))
   self.send(director if path=='/director' else christmas if path=='/christmas' else page,'text/html; charset=utf-8')
  def do_POST(self):
+  if urlsplit(self.path).path=='/rig-master-artwork':
+   if self.headers.get('X-Neo')!='studio' or self.headers.get('Origin')!='http://'+self.headers.get('Host',''):return self.send_error(403)
+   try:
+    n=int(self.headers.get('Content-Length','0'))
+    if not 0<n<=100000000:return self.send_error(413)
+    data=self.rfile.read(n)
+    if len(data)!=n:return self.send_error(400)
+    return self.send(puppet_export.master_artwork(data),'application/octet-stream')
+   except (ValueError,zipfile.BadZipFile,RuntimeError,OSError):return self.send_error(400,'Invalid master puppet')
   if urlsplit(self.path).path=='/rig-export':
    if self.headers.get('X-Neo')!='studio' or self.headers.get('Origin')!='http://'+self.headers.get('Host',''):return self.send_error(403)
    try:
