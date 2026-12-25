@@ -111,6 +111,7 @@ class Page(h.BaseHTTPRequestHandler):
   self.send_header('Cross-Origin-Resource-Policy','same-origin')
   self.send_header('Content-Type',mime)
   self.send_header('Content-Length',str(size))
+  if getattr(self,'conversion_log',None):self.send_header('X-Neo-Conversion-Log',json.dumps(self.conversion_log,ensure_ascii=True))
   self.end_headers()
   if isinstance(data,Path):
    with data.open('rb') as f:shutil.copyfileobj(f,self.wfile)
@@ -175,21 +176,29 @@ class Page(h.BaseHTTPRequestHandler):
     if not f.exists():return self.send_error(409,'Install master first')
     master=f.read_bytes()
     original=puppet_export.master_artwork(master)
-    print('[conversion]',self.path,'profile=',self.headers.get('X-Neo-Fit','standard'),'master_sha256=',hashlib.sha256(master).hexdigest(),'exact_layout=',puppet_export.layout(original)==puppet_export.layout(data),flush=True)
+    self.conversion_log=[]
+    def report(*args):
+     line=' '.join(map(str,args));self.conversion_log.append(line);print(line,flush=True)
+    report('[conversion]',self.path,'profile=',self.headers.get('X-Neo-Fit','standard'),'master_sha256=',hashlib.sha256(master).hexdigest(),'exact_layout=',puppet_export.layout(original)==puppet_export.layout(data))
     for label,doc in [('source',data),('master',original)]:
      header,_,_,records,_,_=fit_layers.parse(doc)
      for rec in records:
       if rec['name'].lstrip('+').lower() in ('torso','face background','left arm','right arm','left leg','right leg'):
-       print('[layer]',label,rec['name'],'bounds=',rec['bounds'],flush=True)
+       report('[layer]',label,rec['name'],'bounds=',rec['bounds'])
     if self.path=='/rig-preview':
      original=puppet_export.master_artwork(master)
      fitted=data if puppet_export.layout(original)==puppet_export.layout(data) else fit_layers.fit(original,data,profile=self.headers.get('X-Neo-Fit','standard'))
      return self.send(fit_layers.preview(fitted),'image/png')
+    fitted=data
     try: result=puppet_export.export_puppet(master,data)
     except ValueError as e:
      if not str(e).startswith('Artwork layout differs'):raise
      fitted=fit_layers.fit(puppet_export.master_artwork(master),data,profile=self.headers.get('X-Neo-Fit','standard'))
      result=puppet_export.export_puppet(master,fitted)
+    for rec in fit_layers.parse(fitted)[3]:
+     if rec['name'].lstrip('+').lower() in ('torso','face background','left arm','right arm','left leg','right leg'):
+      report('[layer] output',rec['name'],'bounds=',rec['bounds'])
+    report('[success] puppet bytes=',len(result))
     return self.send(result,'application/octet-stream')
    except (ValueError,zipfile.BadZipFile,RuntimeError,OSError) as e:
     print('[conversion error]',str(e),flush=True)
