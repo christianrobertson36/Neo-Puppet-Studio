@@ -171,7 +171,7 @@ let dx=(i+.5)/w*2-1,dy=(j+.5)/h*2-1,r=eye?Math.hypot(dx,dy):Math.hypot(dx,dy),mi
 for(let k=0;k<3;k++){let p=4*(j*w+i)+k;let grain=4*Math.sin(i*313+j*37+Math.sin(i*j)*72)
 let shade=eye?(.86+.25*(1-r)-.075*dy):1+.055*dx-.025*dy
 z[p]=z[p]*(1-mix)+mix*(tone[k]*shade+grain)}}
-q.putImageData(a,0,0);if(!eye)bg.drawImage(clean,x-base.x,y-base.y)
+q.putImageData(a,0,0);/* Preserve original face pixels; visemes cover only the mouth region. */
 return {x,y,w,h,clean,org}}
 for(let i of [0,2]){
 let {x,y,w,h,clean,org}=region(F[i],F[i+1],F[7]*2.15,F[7]*2.15,true),g=clean.getContext('2d')
@@ -197,7 +197,7 @@ let {x,y,w,h,clean,org}=region(F[4],F[5],F[6]*1.23,F[6]*.63,false)
 mouth.push(org)
 let dims=[[.8,.86],[.73,.34],[.84,.29],[.64,.2],[.67,.5],[.64,.05],[.46,.88],[.56,.48],[.76,.22],[.64,.59],[.32,.55]]
 dims.forEach(([a,b],j)=>{
-let c=canvas(w,h),g=c.getContext('2d');g.drawImage(clean,0,0);g.translate(w/2,h/2);g.scale(w*a/2,h*b/2)
+let c=canvas(w,h),g=c.getContext('2d');g.drawImage(org.c,0,0);g.save();g.globalAlpha=1;let feather=g.createRadialGradient(w/2,h/2,0,w/2,h/2,w*.48);feather.addColorStop(0,'white');feather.addColorStop(.65,'white');feather.addColorStop(1,'transparent');let blend=canvas(w,h),bc=blend.getContext('2d');bc.drawImage(clean,0,0);bc.globalCompositeOperation='destination-in';bc.fillStyle=feather;bc.fillRect(0,0,w,h);g.drawImage(blend,0,0);g.restore();g.translate(w/2,h/2);g.scale(w*a/2,h*b/2)
 g.beginPath();g.ellipse(0,0,1,1,0,0,Math.PI*2);g.fillStyle='#37151a';g.fill();g.strokeStyle='#80392b';g.lineWidth=.09;g.stroke();g.clip()
 if(![5,6,10].includes(j)){g.fillStyle='#fff2d2';g.fillRect(-.86,-1,1.72,[1,2,3,8].includes(j)?1.22:.53);g.fillStyle='#c1a994';g.fillRect(-.016,-1,.032,.55)}
 if([0,4,6,7,9].includes(j)){g.fillStyle='#ba565b';g.beginPath();g.ellipse(0,j===4?.12:.9,.73,.48,0,0,7);g.fill()}
