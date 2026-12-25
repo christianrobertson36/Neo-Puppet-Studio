@@ -1,4 +1,5 @@
 import comfy_client
+from character_views import CharacterViews
 import puppet_export
 import fit_layers
 import zipfile
@@ -22,6 +23,7 @@ import secrets,urllib.request,struct,time
 pending={}
 cast=work/'Characters'
 cast.mkdir(exist_ok=True)
+character_views=CharacterViews(work/'CharacterViews')
 def ready():
  return sorted((x for x in cast.iterdir() if x.is_dir() and re.fullmatch(r'[a-zA-Z0-9_-]+_[0-9]{13}_[a-f0-9]{8}',x.name) and (x/'Ready.json').exists()),reverse=True,key=lambda x:x.name[-22:])
 def labels(folder):
@@ -129,6 +131,17 @@ class Page(h.BaseHTTPRequestHandler):
    f=work/'MasterRig.puppet'
    return self.send(json.dumps({'ready':f.is_file(),'sha256':hashlib.sha256(f.read_bytes()).hexdigest() if f.is_file() else None}).encode())
   if path=='/rig-export':return self.send(base/'rig-export.html','text/html; charset=utf-8')
+  if path=='/character-views':
+   return self.send(json.dumps(character_views.list()).encode())
+  if path.startswith('/character-views/'):
+   parts=path.split('/')
+   try:
+    if len(parts)==3:return self.send(json.dumps(character_views.get(parts[2])).encode())
+    if len(parts)==4:
+     f=character_views.file(parts[2],parts[3])
+     if f.is_file():return self.send(f,'image/png')
+   except (OSError,ValueError):pass
+   return self.send_error(404)
   if path=='/builder':return self.send(Path(__file__).parent/'templates'/'builder.html','text/html; charset=utf-8')
   if path.startswith('/builder/history/'):
    job=path.rsplit('/',1)[-1]
@@ -237,6 +250,21 @@ class Page(h.BaseHTTPRequestHandler):
     return self.send(puppet_export.export_puppet(data[:split],data[split:]),'application/octet-stream')
    except (ValueError,zipfile.BadZipFile,RuntimeError,OSError) as e:
     self.send_response(400);self.send_header('Content-Type','text/plain; charset=utf-8');self.end_headers();self.wfile.write(str(e).encode());return
+  if urlsplit(self.path).path.startswith('/character-views'):
+   if self.headers.get('X-Neo')!='studio' or self.headers.get('Origin')!='http://'+self.headers.get('Host',''):return self.send_error(403)
+   parts=urlsplit(self.path).path.split('/')
+   try:
+    if parts==['','character-views']:
+     n=int(self.headers.get('Content-Length','0'))
+     if not 0<n<=20000000:return self.send_error(413)
+     data=self.rfile.read(n)
+     if len(data)!=n:return self.send_error(400)
+     name=parse_qs(urlsplit(self.path).query).get('name',['Character'])[0]
+     return self.send(json.dumps(character_views.create(data,name)).encode(),status=202)
+    if len(parts)==5 and parts[3]=='retry':
+     return self.send(json.dumps(character_views.retry(parts[2],parts[4])).encode())
+   except (OSError,ValueError,StopIteration):return self.send_error(400,'Invalid reference or view')
+   return self.send_error(404)
   if urlsplit(self.path).path in ('/builder/submit','/builder/views'):
    if self.headers.get('X-Neo')!='studio' or self.headers.get('Origin')!='http://'+self.headers.get('Host',''):return self.send_error(403)
    try:
@@ -306,5 +334,6 @@ class Page(h.BaseHTTPRequestHandler):
      tmp.unlink(missing_ok=True);return self.send_error(400)
   self.send(b'{}')
 if __name__ == '__main__':
+ character_views.resume()
  h.ThreadingHTTPServer(('0.0.0.0',int(os.environ.get('PORT','8080'))),Page).serve_forever()
 

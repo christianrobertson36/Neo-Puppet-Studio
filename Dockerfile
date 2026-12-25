@@ -1,7 +1,7 @@
 FROM python:3.12-alpine
 WORKDIR /app
 RUN pip install --no-cache-dir Pillow==11.3.0
-COPY app.py comfy_workflow.py comfy_client.py puppet_export.py fit_layers.py rig_geometry.py ./
+COPY app.py character_views.py comfy_workflow.py comfy_client.py puppet_export.py fit_layers.py rig_geometry.py ./
 COPY templates/ templates/
 EXPOSE 8080
 CMD ["python", "-B", "app.py"]

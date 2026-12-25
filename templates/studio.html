@@ -4,7 +4,7 @@
 @media(max-width:800px){main{display:flex;flex-direction:column;height:auto}section{height:62vh;flex:none}#cast{display:flex;gap:5px;overflow:auto}#cast button{min-width:130px}header{flex-wrap:wrap}aside{overflow:visible}footer{position:sticky;bottom:0}#status{display:none}}
 </style>
 <header><strong><b>◈ NEO</b> Puppet Studio</strong><small>02 / Voice &amp; face</small><span></span><a style="background:#c1fa89;color:#111;padding:9px;border-radius:8px" href="/director">Director 2.0</a><button class=primary id=henter>Sid HD</button><button id=roomOpen>Christmas room</button><a href="/christmas" style="color:#b7f574">Scene Builder 1.2</a><button id=denter>Sid 3D</button><label class=btn>＋ Import PNG<input hidden type=file id=files accept="image/png" multiple></label><select id=fitProfile aria-label='Fitting method' style='width:auto'><option value=standard>Standard fit</option><option value=shared>Shared body fit (test)</option><option value=proportional>Proportional fit (test)</option><option value=anchored>Master anchored fit (test)</option></select><button id=rawPreview>Raw layer preview</button><button id=fitPreview>Export preview</button><button id=rigExporter class=primary>Create Rigged Puppet</button><button id=exporter class=primary>↓ Export PSD</button></header>
-<main><aside><h4>Character library</h4><div id=cast></div></aside><section><canvas id=view></canvas><div id=badge>Front view</div></section>
+<main><aside><h4>Character library</h4><label><input type="checkbox" id="autoCharacterViews" checked style="width:auto"> Auto-generate 5 views on import</label><p id="characterViewNotice" role="status"></p><a href="/builder" style="color:#c1fa89">Character view previews</a><div id=cast></div></aside><section><canvas id=view></canvas><div id=badge>Front view</div></section>
 <aside><h4>Voice &amp; face</h4>
 <label class=btn style="text-align:center;margin:5px 0">＋ Add audio or video<input hidden type=file id=song accept="audio/*,video/mp4,video/webm"></label>
 <p id=songname style="overflow-wrap:anywhere;margin:6px 0">MP3 · WAV · MP4</p>
@@ -111,7 +111,21 @@ function download(blob,ext){let a=document.createElement('a');a.download=active.
 $('still').onclick=()=>{if(!src)return;let c=canvas(W+400,H+400),g=c.getContext('2d');g.translate(200,200);paint(g,false);c.toBlob(b=>download(b,'.png'))}
 $('save').onclick=()=>{if(src)download(new Blob([JSON.stringify({n:active.n,url:src.toDataURL(),P,C,F})]),'.json')}
 $('openfile').onchange=async e=>{try{let {n,url,P,C,F}=JSON.parse(await e.target.files[0].text());if(!/^data:image\/png;base64,/.test(url)||typeof n!=='string'||!Array.isArray(P)||P.length!==6||!P.every(p=>Array.isArray(p)&&p.length===2)||!Array.isArray(C)||C.length!==3||![...P.flat(),...C].every(v=>Number.isFinite(v)&&v>=0&&v<=1))throw Error();let item=add(n,url,{P,C});if(Array.isArray(F)&&F.length===8&&F.every(x=>Number.isFinite(x)&&x>=0&&x<=2048)&&F[6]>=18&&F[6]<=330&&F[7]>=5&&F[7]<=100)item.face=F;choose(item)}catch{info('Invalid project')}}
-$('files').onchange=e=>{let list=Array.from(e.target.files).map(f=>add(f.name.slice(0,-4),URL.createObjectURL(f)));if(list.length)choose(list[0]);e.target.value=''}
+async function autoCharacterViews(file,entry){
+ const notice=$('characterViewNotice');notice.textContent='Saving views for '+entry.n+'…';
+ try{
+  const r=await fetch('/character-views?'+new URLSearchParams({name:entry.n}),{method:'POST',headers:{'X-Neo':'studio','Content-Type':'image/png'},body:file});
+  if(!r.ok)throw Error('Could not save character views');
+  const record=await r.json();const a=document.createElement('a');a.href='/builder?views='+record.id;a.textContent='Open '+entry.n+' views';a.style.color='#c1fa89';a.target='_blank';a.rel='noopener';
+  notice.replaceChildren(a);
+ }catch(err){notice.textContent=entry.n+': '+err.message+'. Import again or use Character Builder.'}
+}
+$('files').onchange=e=>{
+ const files=Array.from(e.target.files),list=files.map(f=>add(f.name.slice(0,-4),URL.createObjectURL(f)));
+ if(list.length)choose(list[0]);
+ if($('autoCharacterViews').checked)files.forEach((f,i)=>autoCharacterViews(f,list[i]));
+ e.target.value='';
+}
 function psd(w,h,L,raw,title){
 const bytes=(...v)=>Uint8Array.of(...v),s=t=>new TextEncoder().encode(t),u=n=>bytes(n>>8,n),d=n=>bytes(n>>24,n>>16,n>>8,n),blob=(...p)=>new Blob(p),block=b=>blob(d(b.size),b)
 let rec=[],data=[]
