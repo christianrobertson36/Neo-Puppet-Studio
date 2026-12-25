@@ -60,3 +60,14 @@ def export_puppet(template, artwork):
             for i in entries:
                 dest.writestr(i,artwork if i.filename==psds[0] else source.read(i))
         return out.getvalue()
+
+def master_artwork(template):
+    with zipfile.ZipFile(io.BytesIO(template)) as source:
+        entries=source.infolist()
+        if len(entries)>1000 or sum(i.file_size for i in entries)>200_000_000:
+            raise ValueError("Template exceeds archive limits")
+        psds=[i for i in entries if i.filename.lower().endswith(".psd")]
+        if len(psds)!=1: raise ValueError("Expected exactly one PSD")
+        artwork=source.read(psds[0])
+        layout(artwork)
+        return artwork
