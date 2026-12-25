@@ -91,12 +91,13 @@ function paint(g,show){let a=playing?Math.sin(performance.now()/440)*.14:0,m=$('
 for(let i of [4,5,2,3,1,0]){let {x,y,c,tint}=layers[i],[px,py]=point(i);g.save();g.translate(px,py);g.rotate(m===0?(i===2?a:i===3?-a:0):m===1?(i===0?a:0):(i===4?a:i===5?-a:0));g.drawImage(show&&mode===2?tint:c,x-px,y-py);if(i===0&&(!show||mode!==2)){g.translate(-px,-py);renderFace(g)}g.restore()}}
 function draw(){if(!src)return;V.width=V.clientWidth*devicePixelRatio;V.height=V.clientHeight*devicePixelRatio;scale=Math.min(V.width/W,V.height/H)*.84;ox=(V.width-W*scale)/2;oy=(V.height-H*scale)/2;if(faceMode){let h=box[1]+C[0]*box[3];scale=.84*Math.min(V.width/(h*1.48),V.height/h);ox=V.width/2-scale*W/2;oy=(V.height-h*scale)/2}ctx.translate(ox,oy);ctx.scale(scale,scale);paint(ctx,!playing&&track.paused&&!faceMode);if(faceMode){if(track.paused&&!playing)guides();return}if(!track.paused)return
 if(!playing){let unit=devicePixelRatio/scale;ctx.lineWidth=2*unit;ctx.strokeStyle='#ffffff99';for(let i of [0,2,3,4,5]){ctx.beginPath();ctx.moveTo(...point(1));ctx.lineTo(...point(i));ctx.stroke()}
-P.forEach((p,i)=>{ctx.beginPath();ctx.arc(...point(i),7*unit,0,7);ctx.fillStyle=colors[i];ctx.fill();ctx.strokeStyle='#152131';ctx.stroke()})}}
+P.forEach((p,i)=>{ctx.beginPath();ctx.arc(...point(i),7*unit,0,7);ctx.fillStyle=colors[i];ctx.fill();ctx.strokeStyle='#152131';ctx.stroke()});if(F)guides()}}
 new ResizeObserver(draw).observe(V)
 function pos(e){return [(e.offsetX*devicePixelRatio-ox)/scale,(e.offsetY*devicePixelRatio-oy)/scale]}
-V.onpointerdown=e=>{if(!src||playing)return;let [x,y]=pos(e);if(faceMode){drag=[0,2,4].find(i=>Math.hypot(x-F[i],y-F[i+1])<(i===4?F[6]*.7:F[7]*1.5))??-1;if(drag>=0)V.setPointerCapture(e.pointerId);return}drag=P.findIndex((p,i)=>Math.hypot(x-point(i)[0],y-point(i)[1])*scale<18*devicePixelRatio);if(drag>=0){V.setPointerCapture(e.pointerId);info(names[drag])}}
-V.onpointermove=e=>{if(drag<0)return;let [x,y]=pos(e),[l,t,w,h]=box;if(faceMode){F[drag]=Math.max(0,Math.min(W,x));F[drag+1]=Math.max(0,Math.min(H,y));updateFace();return}P[drag]=[(x-l)/w,(y-t)/h].map(v=>Math.max(0,Math.min(1,v)));draw()}
-V.onlostpointercapture=()=>drag=-1
+let faceDrag=false;
+V.onpointerdown=e=>{if(!src||playing)return;let [x,y]=pos(e);faceDrag=false;let hit=F?[0,2,4].find(i=>Math.hypot(x-F[i],y-F[i+1])<Math.max(8*devicePixelRatio/scale,i===4?F[6]*.45:F[7])):undefined;if(hit!==undefined){drag=hit;faceDrag=true;V.setPointerCapture(e.pointerId);return}if(faceMode)return;drag=P.findIndex((p,i)=>Math.hypot(x-point(i)[0],y-point(i)[1])*scale<18*devicePixelRatio);if(drag>=0){V.setPointerCapture(e.pointerId);info(names[drag])}}
+V.onpointermove=e=>{if(drag<0)return;let [x,y]=pos(e),[l,t,w,h]=box;if(faceDrag){F[drag]=Math.max(0,Math.min(W,x));F[drag+1]=Math.max(0,Math.min(H,y));updateFace();return}P[drag]=[(x-l)/w,(y-t)/h].map(v=>Math.max(0,Math.min(1,v)));draw()}
+V.onlostpointercapture=()=>{drag=-1;faceDrag=false}
 $('reset').onclick=fit;$('rig').onclick=()=>setMode(1);$('parts').onclick=()=>setMode(2)
 function tick(){if(playing){draw();requestAnimationFrame(tick)}}
 $('play').onclick=()=>{if(!src)return;playing=!playing;$('play').textContent=playing?'■ Stop':'▶ Preview';if(playing){setMode(1);animate()}else{blink=false;draw()}}
@@ -208,7 +209,7 @@ function renderFace(g){
 for(let p of [...patches.eyes.map(e=>e[blink?1:3]),patches.mouth[shape]])g.drawImage(p.c,p.x,p.y)}
 function guides(){
 let u=devicePixelRatio/scale;ctx.lineWidth=2*u;ctx.strokeStyle='#c0ff74';ctx.setLineDash([3*u,2*u])
-for(let i=0;i<6;i+=2){ctx.beginPath();ctx.ellipse(F[i],F[i+1],i===4?F[6]*.615:F[7],i===4?F[6]*.315:F[7],0,0,7);ctx.stroke()}}
+for(let i=0;i<6;i+=2){ctx.beginPath();ctx.ellipse(F[i],F[i+1],i===4?F[6]*.615:F[7],i===4?F[6]*.315:F[7],0,0,7);ctx.stroke();ctx.beginPath();ctx.arc(F[i],F[i+1],3*u,0,7);ctx.fillStyle='#c0ff74';ctx.fill()}ctx.setLineDash([])}
 function updateFace(){if(!src)return;rebuildFace();draw()}
 $('widthM').oninput=e=>{if(F){F[6]=+e.target.value;updateFace()}}
 $('radiusE').oninput=e=>{if(F){F[7]=+e.target.value;updateFace()}}
