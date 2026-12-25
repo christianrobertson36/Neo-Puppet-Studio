@@ -116,7 +116,7 @@ def retarget_skin(text,old,new,root):
     if n!=1:raise ValueError("Missing Skin content geometry")
     return text
 
-def retarget_puppet(text,old,new,document,root,report):
+def retarget_puppet(text,old,new,document,root,report,handle_reference=None):
     owner=re.search(r'_originatingSkinPPath0 = PPath\{\s*p = "([^"]+)"',text)
     if not owner:
         owner=re.search(r'_ppath = PPath\{\s*p = "([^"]+/Torso)"',text)
@@ -154,7 +154,11 @@ def retarget_puppet(text,old,new,document,root,report):
     if not count:raise ValueError("No native binding matrices for "+owner)
     # Keep native tags and stick topology; transform local points about the
     # original/new centers, leaving the artwork itself at source size.
-    sx=width(new[owner])/width(old[owner]);sy=height(new[owner])/height(old[owner])
+    reference=(handle_reference or {}).get(owner,new[owner])
+    rt,rl,rb,rr=reference;nt,nl,nb,nr=new[owner]
+    if not (nt<=rt<rb<=nb and nl<=rl<rr<=nr):raise ValueError("Invalid seam handle reference")
+    sx=width(reference)/width(old[owner]);sy=height(reference)/height(old[owner])
+    dx,dy=subtract(center(reference),center(new[owner]))
     at=text.find("\n\t_tTaggedLocations = {")
     if at<0:raise ValueError("Missing native handle coordinates")
     prefix,suffix=text[:at],text[at:]
@@ -164,11 +168,21 @@ def retarget_puppet(text,old,new,document,root,report):
         target=subtract(center(new["torso"]),center(new["body"]))
         suffix=origin.sub(lambda m:m[1]+m[2]+fmt(target[0])+",\n"+m[2]+fmt(target[1])+",",suffix)
     else:
-        suffix=PAIR.sub(lambda m:m[1]+fmt(float(m[2])*sx)+",\n"+m[1]+fmt(float(m[3])*sy)+",",suffix)
+        # Stick vectors are relative to their own handle; explicit handle
+        # positions also need a center correction for added underlap.
+        split=suffix.index("\n\t_tTaggedPSLG = {")
+        points,vectors=suffix[:split],suffix[split:]
+        loc=re.compile(r'(?m)^([ \t]*)([^\n]+?) = \{\n([ \t]*)('+NUM+r'),\n[ \t]*('+NUM+r'),')
+        def move(m):
+            x,y=float(m[4]),float(m[5])
+            if m[2].strip()!="origin":x=x*sx+dx;y=y*sy+dy
+            else:x*=sx;y*=sy
+            return m[1]+m[2]+" = {\n"+m[3]+fmt(x)+",\n"+m[3]+fmt(y)+","
+        suffix=loc.sub(move,points)+PAIR.sub(lambda m:m[1]+fmt(float(m[2])*sx)+",\n"+m[1]+fmt(float(m[3])*sy)+",",vectors)
     report("Retargeted native attachment and handles:",owner)
     return prefix+suffix
 
-def rewrite_rope(data,master,artwork,report):
+def rewrite_rope(data,master,artwork,report,handle_reference=None):
     old,document,root=geometries(master);new,doc2,root2=geometries(artwork)
     if old.keys()!=new.keys() or document!=doc2 or root!=root2:raise ValueError("Incompatible native geometry")
     records=read_frames(data);mapping={};out=[];skins=puppets=0
@@ -178,7 +192,7 @@ def rewrite_rope(data,master,artwork,report):
             if kind==3 and raw.startswith(b"Skin{\n"):
                 changed=retarget_skin(raw.decode(),old,new,root).encode();skins+=1
             elif kind==3 and raw.startswith(b"Puppet{\n"):
-                changed=retarget_puppet(raw.decode(),old,new,document,root,report).encode();puppets+=1
+                changed=retarget_puppet(raw.decode(),old,new,document,root,report,handle_reference).encode();puppets+=1
             elif kind==2:
                 pos=0;parts=[]
                 while pos<len(raw):

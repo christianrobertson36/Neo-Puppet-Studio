@@ -59,7 +59,7 @@ def compatible_layout(master, artwork, allow_geometry=False):
             if not (0<=t<b<=height and 0<=l<r<=width): return False
     return True
 
-def export_puppet(template, artwork, allow_geometry=False, retarget_geometry=False, report=None):
+def export_puppet(template, artwork, allow_geometry=False, retarget_geometry=False, report=None, handle_reference=None):
     with zipfile.ZipFile(io.BytesIO(template)) as source:
         entries=source.infolist()
         if len(entries)>1000 or sum(i.file_size for i in entries)>200_000_000:
@@ -78,7 +78,7 @@ def export_puppet(template, artwork, allow_geometry=False, retarget_geometry=Fal
             import rig_geometry
             ropes=[i.filename for i in entries if i.filename.endswith("/projectdata.rope")]
             if len(ropes)!=1:raise ValueError("Expected one native project log")
-            replacements[ropes[0]],mapping=rig_geometry.rewrite_rope(source.read(ropes[0]),master,artwork,report or (lambda *args:None))
+            replacements[ropes[0]],mapping=rig_geometry.rewrite_rope(source.read(ropes[0]),master,artwork,report or (lambda *args:None),handle_reference=handle_reference)
             # Update a loose ref only when it refers to an object rehashed
             # by the native log. All unrelated entries remain byte-identical.
             for i in entries:

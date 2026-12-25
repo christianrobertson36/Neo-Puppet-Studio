@@ -196,22 +196,23 @@ class Page(h.BaseHTTPRequestHandler):
     master=f.read_bytes()
     original=puppet_export.master_artwork(master)
     profile=self.headers.get('X-Neo-Fit','standard')
-    if profile not in ('standard','proportional','anchored','shared','preserve'):raise ValueError('Unknown fitting profile')
+    if profile not in ('standard','proportional','anchored','shared','preserve','preserve-seams'):raise ValueError('Unknown fitting profile')
     exact=puppet_export.layout(original)==puppet_export.layout(data)
     report('[conversion]',self.path,'profile=',profile,'master_sha256=',hashlib.sha256(master).hexdigest(),'exact_layout=',exact)
     layers('source',data);layers('master',original)
-    fitted=data if exact else fit_layers.fit(original,data,profile=profile,report=report)
+    fitted=data if exact and profile!='preserve-seams' else fit_layers.fit(original,data,profile=profile,report=report)
     layers('output',fitted)
-    preserve=profile=='preserve'
+    preserve=profile in ('preserve','preserve-seams')
+    references={name:rec['bounds'] for name,rec in fit_layers.pixel_layers(fit_layers.parse(data)[3]).items() if name in ('left arm','right arm','left leg','right leg')} if profile=='preserve-seams' else None
     if not puppet_export.compatible_layout(original,fitted,allow_geometry=preserve):raise ValueError('Fitted layout differs from master')
     report('[layout] native master layer identities and hierarchy retained; '+('source bounds retained' if preserve else 'master bounds retained'))
     if self.path=='/rig-preview':
-     if preserve and not exact:
-      puppet_export.export_puppet(master,fitted,allow_geometry=True,retarget_geometry=True,report=report)
+     if preserve and not puppet_export.compatible_layout(original,fitted):
+      puppet_export.export_puppet(master,fitted,allow_geometry=True,retarget_geometry=True,report=report,handle_reference=references)
      report('[preview] fitted resting pose, not an Adobe animation test')
      return self.send(fit_layers.preview(fitted),'image/png')
-    result=puppet_export.export_puppet(master,fitted,allow_geometry=preserve,retarget_geometry=preserve,report=report)
-    report('[success] puppet bytes=',len(result),'native geometry remapped' if preserve and not exact else 'native rig archive entries preserved')
+    result=puppet_export.export_puppet(master,fitted,allow_geometry=preserve,retarget_geometry=preserve,report=report,handle_reference=references)
+    report('[success] puppet bytes=',len(result),'native geometry remapped' if preserve and not puppet_export.compatible_layout(original,fitted) else 'native rig archive entries preserved')
     return self.send(result,'application/octet-stream')
    except (ValueError,zipfile.BadZipFile,RuntimeError,OSError,struct.error) as e:
     line='[conversion error] '+str(e);print(line,flush=True)

@@ -1,6 +1,6 @@
 """Fit raw generated PSD channels to master layer bounds, retaining master metadata."""
 import io, struct
-from PIL import Image
+from PIL import Image, ImageChops, ImageFilter
 
 def parse(data):
     f=io.BytesIO(data)
@@ -362,7 +362,44 @@ def correct_shoulders(source, fitted, report):
     im.putalpha(alpha);set_rgba(dst,im)
     report("Shoulder cap: trimmed",removed,"torso alpha pixels; native arm channels unchanged")
 
-def preserve_proportions(master, artwork, report):
+def seam_underlap(target, canvas_size, report, amount=8):
+    """Add hidden overlap below existing artwork; never repaint existing pixels."""
+    w,h=canvas_size
+    # The PSD is composited back-to-front: legs, arms, torso. Only extend
+    # the lower layer beneath a layer that already covers those pixels.
+    original={name:(rec["bounds"],rgba(rec)) for name,rec in target.items()
+              if name in ("right leg","left leg","right arm","left arm","torso")}
+    for name,covers in (("right leg",("torso","left leg")),("left leg",("torso",)),
+                       ("right arm",("torso",)),("left arm",("torso",))):
+        if name not in original:continue
+        rec=target[name];(t,l,b,r),art=original[name]
+        nt,nl,nb,nr=max(0,t-amount),max(0,l-amount),min(h,b+amount),min(w,r+amount)
+        size=(nr-nl,nb-nt)
+        base=Image.new("RGBA",size);base.paste(art,(l-nl,t-nt))
+        alpha=base.getchannel("A")
+        near=alpha.point(lambda a:255 if a>=128 else 0).filter(ImageFilter.MaxFilter(amount*2+1))
+        empty=alpha.point(lambda a:255 if a==0 else 0)
+        added=Image.new("L",size)
+        for cover in covers:
+            if cover not in original:continue
+            (dt,dl,db,dr),donor=original[cover]
+            if max(nt,dt)>=min(nb,db) or max(nl,dl)>=min(nr,dr):continue
+            cover_img=Image.new("RGBA",size);cover_img.paste(donor,(dl-nl,dt-nt))
+            covered=cover_img.getchannel("A").point(lambda a:255 if a>=250 else 0)
+            mask=ImageChops.multiply(ImageChops.multiply(near,empty),covered)
+            if mask.getbbox() is None:continue
+            base.paste(cover_img,(0,0),mask);added=ImageChops.lighter(added,mask)
+            report("Hidden seam overlap:",name,"under",cover,"pixels=",mask.histogram()[255])
+        extent=added.getbbox()
+        if extent is None:continue
+        x0=min(l-nl,extent[0]);y0=min(t-nt,extent[1])
+        x1=max(r-nl,extent[2]);y1=max(b-nt,extent[3])
+        rec["bounds"]=(nt+y0,nl+x0,nt+y1,nl+x1)
+        record=bytearray(rec["record"]);struct.pack_into(">iiii",record,0,*rec["bounds"])
+        rec["record"]=bytes(record);set_rgba(rec,base.crop((x0,y0,x1,y1)))
+
+
+def preserve_proportions(master, artwork, report, smooth_seams=False):
     """Keep source pixels and canvas coordinates; retain master PSD identities.
 
     The master rig database is NOT rewritten. Adobe may need to reposition
@@ -417,17 +454,18 @@ def preserve_proportions(master, artwork, report):
         dst["record"]=bytes(record)
         dst["pixels"]=dict(src["pixels"])
         if old!=dst["bounds"]:report("Source geometry:",name,old,"->",dst["bounds"])
+    if smooth_seams: seam_underlap(target,(w,h),report)
     canvas=neutral_canvas(master,targets)
     channels=struct.unpack(">H",mh[12:14])[0]
     composite=b"\0\0"+b"".join(p.tobytes() for p in canvas.split()[:channels])
-    report("Preserve proportions: no resizing, shoulder trimming or limb pixel changes")
+    report("Preserve proportions: no resizing; hidden seam underlap only" if smooth_seams else "Preserve proportions: no resizing, shoulder trimming or limb pixel changes")
     report("Source geometry ready for native attachment remapping; test movement in Adobe")
     return rebuild(master,targets,composite)
 
 
 def fit(master, artwork, profile="standard", report=None):
     report=report or (lambda *args: None)
-    if profile=="preserve": return preserve_proportions(master,artwork,report)
+    if profile in ("preserve","preserve-seams"): return preserve_proportions(master,artwork,report,smooth_seams=profile=="preserve-seams")
     source=pixel_layers(parse(artwork)[3])
     targets=pixel_layers(parse(master)[3])
     records=parse(artwork)[3]; src=pixel_layers(records)

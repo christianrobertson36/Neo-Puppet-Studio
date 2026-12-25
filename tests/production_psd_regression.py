@@ -109,5 +109,50 @@ def main(source, template):
         assert all(tuple(float(m[i]) for i in (3,4))==expected for m in native.POSITION.finditer(mouth))
     print("native retarget PASS: source image, cached bounds, mouth matrices and object references")
 
+    # Hidden seam padding must not change the facial artwork or original
+    # nontransparent limb pixels, or move explicitly authored joint handles.
+    from PIL import ImageChops
+    padded=fit.fit(master,source,"preserve-seams")
+    normal=fit.pixel_layers(fit.parse(output)[3])
+    smooth=fit.pixel_layers(fit.parse(padded)[3])
+    refs={n:src[n]["bounds"] for n in ("right arm","left arm","right leg","left leg")}
+    for name,x in normal.items():
+        y=smooth[name]
+        if name not in refs:
+            assert x["pixels"]==y["pixels"] and x["bounds"]==y["bounds"],name
+            continue
+        t,l,b,r=x["bounds"];nt,nl,nb,nr=y["bounds"]
+        assert nt<=t<=nt+8 and nl<=l<=nl+8 and nb-8<=b<=nb and nr-8<=r<=nr
+        old=fit.rgba(x);new=fit.rgba(y).crop((l-nl,t-nt,r-nl,b-nt))
+        mask=old.getchannel("A").point(lambda a:255 if a else 0)
+        diff=ImageChops.difference(old,new)
+        assert not any(ImageChops.multiply(plane,mask).getbbox() for plane in diff.split()),name
+    diff=ImageChops.difference(fit.neutral_canvas(output),fit.neutral_canvas(padded))
+    assert not any(plane.getbbox() for plane in diff.split()[:3])
+    assert diff.getchannel("A").getextrema()[1]<=5
+    result2=puppet.export_puppet(template,padded,allow_geometry=True,retarget_geometry=True,handle_reference=refs)
+    with zipfile.ZipFile(io.BytesIO(result)) as a,zipfile.ZipFile(io.BytesIO(result2)) as b:
+        assert b.testzip() is None
+        def handle_positions(z):
+            records=native.read_frames(z.read(rope));ret={}
+            for rec in records:
+                if rec[1:3]!=(0,3) or not rec[4].startswith(b"Puppet{"):continue
+                txt=rec[4].decode()
+                owner=re.search(r'_originatingSkinPPath0 = PPath\{\s*p = "([^"]+)"',txt)
+                if not owner:continue
+                owner=native.key(owner[1].split("/")[-1])
+                if owner not in refs:continue
+                section=txt.split("_tTaggedLocations = {")[1].split("_tTaggedPSLG = {")[0]
+                points=re.findall(r'(?m)^\s*([^\n]+?) = \{\n\s*('+native.NUM+r'),\n\s*('+native.NUM+r'),',section)
+                ret[owner]={key.strip():(float(x),float(y)) for key,x,y in points if key.strip()!="origin"}
+            return ret
+        a_points=handle_positions(a);b_points=handle_positions(b)
+        for name,points in a_points.items():
+            ca=native.center(normal[name]["bounds"]);cb=native.center(smooth[name]["bounds"])
+            for handle,(x,y) in points.items():
+                xx,yy=b_points[name][handle]
+                assert abs(x+ca[0]-xx-cb[0])<1e-8 and abs(y+ca[1]-yy-cb[1])<1e-8,(name,handle)
+    print("seam underlap PASS: original RGB and authored joint positions preserved")
+
 if __name__=="__main__":
     main(*(Path(p).read_bytes() for p in sys.argv[1:]))
