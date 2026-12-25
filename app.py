@@ -1,5 +1,6 @@
 import comfy_client
 import puppet_export
+import fit_layers
 import zipfile
 import hashlib
 from urllib.parse import urlsplit, parse_qs
@@ -170,7 +171,13 @@ class Page(h.BaseHTTPRequestHandler):
       os.replace(name,f)
      return self.send(json.dumps({'ready':True,'sha256':hashlib.sha256(data).hexdigest()}).encode())
     if not f.exists():return self.send_error(409,'Install master first')
-    return self.send(puppet_export.export_puppet(f.read_bytes(),data),'application/octet-stream')
+    master=f.read_bytes()
+    try: result=puppet_export.export_puppet(master,data)
+    except ValueError as e:
+     if not str(e).startswith('Artwork layout differs'):raise
+     fitted=fit_layers.fit(puppet_export.master_artwork(master),data)
+     result=puppet_export.export_puppet(master,fitted)
+    return self.send(result,'application/octet-stream')
    except (ValueError,zipfile.BadZipFile,RuntimeError,OSError) as e:return self.send_error(400,str(e))
   if urlsplit(self.path).path=='/rig-master-artwork':
    if self.headers.get('X-Neo')!='studio' or self.headers.get('Origin')!='http://'+self.headers.get('Host',''):return self.send_error(403)
