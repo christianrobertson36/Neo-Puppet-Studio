@@ -1,3 +1,5 @@
+import comfy_client
+from urllib.parse import urlsplit, parse_qs
 import http.server as h
 from pathlib import Path
 from html import escape
@@ -113,6 +115,18 @@ class Page(h.BaseHTTPRequestHandler):
   self.send_error(404)
  def do_GET(self):
   path=self.path.split('?')[0].rstrip('/')
+  if path=='/builder':return self.send(Path(__file__).parent/'templates'/'builder.html','text/html; charset=utf-8')
+  if path.startswith('/builder/history/'):
+   job=path.rsplit('/',1)[-1]
+   if not re.fullmatch(r'[a-fA-F0-9-]{36}',job):return self.send_error(400)
+   try:return self.send(json.dumps(comfy_client.history(job)).encode())
+   except Exception:return self.send_error(502,'ComfyUI history unavailable')
+  if path=='/builder/image':
+   q=parse_qs(urlsplit(self.path).query)
+   name=q.get('filename',[''])[0];sub=q.get('subfolder',[''])[0]
+   if not re.fullmatch(r'pose_[0-9]+_\.png',name) or sub!='NeoPuppet':return self.send_error(400)
+   try:return self.send(comfy_client.image(name,sub),'image/png')
+   except Exception:return self.send_error(502,'Image unavailable')
   if path=='/recordings':return self.send(gallery,'text/html; charset=utf-8')
   if path=='/recordings-list':return self.send(videos())
   if path.startswith('/video/'):return stream(self,path[7:])
@@ -133,6 +147,16 @@ class Page(h.BaseHTTPRequestHandler):
    return self.send(f,{'.png':'image/png','.json':'application/json'}.get(f.suffix,'application/octet-stream'))
   self.send(director if path=='/director' else christmas if path=='/christmas' else page,'text/html; charset=utf-8')
  def do_POST(self):
+  if urlsplit(self.path).path=='/builder/submit':
+   if self.headers.get('X-Neo')!='studio' or self.headers.get('Origin')!='http://'+self.headers.get('Host',''):return self.send_error(403)
+   try:
+    n=int(self.headers.get('Content-Length','0'))
+    if not 0<n<=20000000:return self.send_error(413)
+    q=parse_qs(urlsplit(self.path).query)
+    pose=q.get('pose',['neutral'])[0];custom=q.get('custom',[''])[0]
+    if pose not in comfy_client.build_workflow.__globals__['PRESETS'] or len(custom)>2000:return self.send_error(400)
+    return self.send(json.dumps(comfy_client.submit(self.rfile.read(n),pose,custom)).encode())
+   except Exception:return self.send_error(502,'ComfyUI submission failed; check input and workflow')
   if self.path=='/finish-character':
    if not complete(self.headers.get('X-Character-Job','')):return self.send_error(400)
    return self.send(b'{"ready":true}')
