@@ -106,7 +106,7 @@ for(let ch of channels(v,[3,0,1,2]))data.push(u(0),ch)}
 const end=()=>layer('</Layer group>',-1,3)
 end();end();for(let i of [4,5,2,3,1])layer(names[i],i);layer('Body',-1,1);end();function art(n,p,hidden=false){layer(n,L.push(p)-1,0,hidden)}
 art('Face Background',patches.base)
-for(let [i,side] of ['Right','Left'].entries()){end();art(side+' Eyeball',patches.eyes[i][3]);art(side+' Blink',patches.eyes[i][1],true);layer(side+' Eye',-1,1)}
+for(let [i,side] of ['Right','Left'].entries()){end();art(side+' Blink',patches.eyes[i][1],true);layer(side+' Eye',-1,1)}
 end();shapes.forEach((n,i)=>art(n,patches.mouth[i],i!==0));layer('Mouth',-1,1);layer('+Head',-1,1);layer('+'+title.replace(/[^a-zA-Z0-9 -]/g,'').slice(0,60),-1,1)
 let a=blob(u(-rec.length),...rec,...data)
 return blob(s('8BPS'),u(1),new Uint8Array(6),u(4),d(h),d(w),u(8),u(3),d(0),d(0),block(blob(block(a),d(0))),u(0),...channels(raw,[0,1,2,3]))}
@@ -149,7 +149,7 @@ let dx=(i+.5)/w*2-1,dy=(j+.5)/h*2-1,r=eye?Math.hypot(dx,dy):Math.hypot(dx,dy),mi
 for(let k=0;k<3;k++){let p=4*(j*w+i)+k;let grain=4*Math.sin(i*313+j*37+Math.sin(i*j)*72)
 let shade=eye?(.86+.25*(1-r)-.075*dy):1+.055*dx-.025*dy
 z[p]=z[p]*(1-mix)+mix*(tone[k]*shade+grain)}}
-q.putImageData(a,0,0);bg.drawImage(clean,x-base.x,y-base.y)
+q.putImageData(a,0,0);if(!eye)bg.drawImage(clean,x-base.x,y-base.y)
 return {x,y,w,h,clean,org}}
 for(let i of [0,2]){
 let {x,y,w,h,clean,org}=region(F[i],F[i+1],F[7]*2.15,F[7]*2.15,true),g=clean.getContext('2d')
