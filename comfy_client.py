@@ -22,7 +22,7 @@ def submit(image, pose, custom=""):
             + image + f"\r\n--{boundary}--\r\n".encode())
     uploaded = json.loads(request("/upload/image", body, {"Content-Type": "multipart/form-data; boundary=" + boundary}))
     ref = "/".join(filter(None, [uploaded.get("subfolder"), uploaded["name"]]))
-    graph = build_workflow(ref, pose, custom)
+    graph = pose_graph(ref) if pose == "rig" else build_workflow(ref, pose, custom)
     return json.loads(request("/prompt", json.dumps({"prompt": graph}).encode(), {"Content-Type": "application/json"}))
 
 def history(job):
@@ -30,3 +30,12 @@ def history(job):
 
 def image(filename, subfolder=""):
     return request("/view?" + urllib.parse.urlencode({"filename": filename, "subfolder": subfolder, "type": "output"}))
+
+def pose_graph(ref):
+    return {
+        "1": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": "sdpose_wholebody_fp16.safetensors"}},
+        "2": {"class_type": "LoadImage", "inputs": {"image": ref}},
+        "3": {"class_type": "SDPoseKeypointExtractor", "inputs": {"model": ["1", 0], "vae": ["1", 2], "image": ["2", 0], "batch_size": 1}},
+        "4": {"class_type": "SDPoseDrawKeypoints", "inputs": {"keypoints": ["3", 0], "draw_body": True, "draw_hands": True, "draw_face": True, "draw_feet": True, "draw_head": True, "stick_width": 4, "face_point_size": 3, "score_threshold": 0.3}},
+        "5": {"class_type": "SaveImage", "inputs": {"images": ["4", 0], "filename_prefix": "NeoPuppet/pose"}}
+    }
