@@ -1,6 +1,6 @@
 """Fit raw generated PSD channels to master layer bounds, retaining master metadata."""
 import io, struct
-from PIL import Image
+from PIL import Image, ImageChops
 
 def parse(data):
     f=io.BytesIO(data)
@@ -99,6 +99,26 @@ def fit(master, artwork):
                 image=fitted
             else:
                 image=image.resize((w,h),Image.Resampling.LANCZOS)
+            # Keep the fitted torso's upper silhouette within the source
+            # shoulder contour, mapped using the same scale as the arms.
+            if part=="torso" and cid==-1:
+                for side in ("left arm","right arm"):
+                    arm=lookup.get(side); ma=target_lookup.get(side)
+                    if not arm or not ma: continue
+                    at,al,ab,ar=arm["bounds"]; mt0,ml,mb,mr=ma["bounds"]
+                    if ab<=at or ar<=al or mb<=mt0 or mr<=ml: continue
+                    # Only trim protrusions above the fitted sleeve attachment.
+                    limit=min(h,max(0,mt0-t+round((mb-mt0)*.10)))
+                    if not limit: continue
+                    center=w/2
+                    edge=(mr-l if side=="right arm" else ml-l)
+                    # Determine side from actual geometry, not naming convention.
+                    left=(ml+mr)/2<(l+r)/2
+                    edge=(mr-l if left else ml-l)
+                    for yy in range(limit):
+                        for xx in range(w):
+                            if (left and xx<min(center,edge)) or (not left and xx>max(center,edge)):
+                                image.putpixel((xx,yy),0)
             if key(target["name"])=="neutral" and cid==-1:
                 image=Image.new("L",(w,h),0)
             channel=b"\0\0"+image.tobytes()
