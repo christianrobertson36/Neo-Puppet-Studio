@@ -79,6 +79,17 @@ def fit(master, artwork):
             target_anchor=min(b,max(t,mt["bounds"][2]))
         else:
             source_anchor=target_anchor=None
+        # Map upper torso and sleeve rows to a shared attachment height.
+        # Preserve all pixels; do not erase rectangular shoulder regions.
+        upper_anchor=None
+        if part=="torso" or part in ("left arm","right arm"):
+            arms=[(lookup.get(n),target_lookup.get(n)) for n in ("left arm","right arm")]
+            pairs=[(sa,ta) for sa,ta in arms if sa and ta]
+            if pairs:
+                sa_y=sum(sa["bounds"][0]+.18*(sa["bounds"][2]-sa["bounds"][0]) for sa,ta in pairs)/len(pairs)
+                ta_y=sum(ta["bounds"][0]+.18*(ta["bounds"][2]-ta["bounds"][0]) for sa,ta in pairs)/len(pairs)
+                if st+2<sa_y<sb-2 and t+2<ta_y<b-2:
+                    upper_anchor=(sa_y-st,round(ta_y-t))
         for cid,offset,_ in target["channels"]:
             raw=source["pixels"].get(cid)
             if raw is None or raw[:2]!=b"\0\0" or len(raw)!=2+sw*sh: raise ValueError("Expected raw source channel: "+target["name"])
@@ -93,6 +104,12 @@ def fit(master, artwork):
                 image=fitted
             elif is_leg and source_anchor is not None and st<source_anchor<sb and t<target_anchor<b:
                 cut=source_anchor-st; outcut=target_anchor-t
+                fitted=Image.new("L",(w,h))
+                fitted.paste(image.resize((w,outcut),Image.Resampling.LANCZOS,box=(0,0,sw,cut)),(0,0))
+                fitted.paste(image.resize((w,h-outcut),Image.Resampling.LANCZOS,box=(0,cut,sw,sh)),(0,outcut))
+                image=fitted
+            elif upper_anchor and 0<upper_anchor[1]<h:
+                cut,outcut=upper_anchor
                 fitted=Image.new("L",(w,h))
                 fitted.paste(image.resize((w,outcut),Image.Resampling.LANCZOS,box=(0,0,sw,cut)),(0,0))
                 fitted.paste(image.resize((w,h-outcut),Image.Resampling.LANCZOS,box=(0,cut,sw,sh)),(0,outcut))
