@@ -147,16 +147,28 @@ async function showPreview(rawOnly){
  const copy=document.createElement('button');copy.textContent='Copy image';copy.onclick=async()=>{try{if(!navigator.clipboard||!window.ClipboardItem)throw Error('Clipboard unavailable');await navigator.clipboard.write([new ClipboardItem({'image/png':previewBlob})]);copy.textContent='Copied!'}catch(e){copy.textContent='Right-click image → Copy image';}};const save=document.createElement('button');save.textContent='Save PNG';save.onclick=()=>{const link=document.createElement('a');link.href=url;link.download=active.n+'-preview.png';link.click()};dialog.append(title,img,copy,save,close);document.body.append(dialog);dialog.onclose=()=>{URL.revokeObjectURL(url);dialog.remove()};dialog.showModal();
  }catch(e){info(e.message)}finally{button.disabled=false}
 };
+let conversionLog='No conversion run yet.';
+const logButton=document.createElement('button');logButton.textContent='Conversion Log';$('rigExporter').after(logButton);
+logButton.onclick=()=>{
+ const d=document.createElement('dialog'),t=document.createElement('textarea'),copy=document.createElement('button'),close=document.createElement('button');
+ t.value=conversionLog;t.readOnly=true;t.style.cssText='display:block;width:min(75vw,850px);height:50vh;font-family:monospace;white-space:pre';
+ copy.textContent='Copy log';copy.onclick=async()=>{t.focus();t.select();try{if(navigator.clipboard)await navigator.clipboard.writeText(t.value);else if(!document.execCommand('copy'))throw Error();copy.textContent='Copied!'}catch(e){copy.textContent='Press Ctrl+C to copy'}};
+ close.textContent='Close';close.onclick=()=>d.close();d.append(t,copy,close);document.body.append(d);d.onclose=()=>d.remove();d.showModal();
+};
 $('rigExporter').onclick=async()=>{
  if(!src){info('Select a character first');return}
  const button=$('rigExporter');button.disabled=true;
  try{
+ conversionLog='Conversion started: '+$('fitProfile').value;
  info('Checking master compatibility…');
  const artwork=psd(W,H,layers.slice(),src.getContext('2d').getImageData(0,0,W,H).data,active.n);
  const result=await fetch('/rig-export-stored',{method:'POST',headers:{'X-Neo':'studio','X-Neo-Fit':$('fitProfile').value,'Content-Type':'application/octet-stream'},body:artwork});
- if(!result.ok)throw Error(result.status===400?'Artwork does not match master geometry. Automatic fitting is not yet available.':await result.text());
+ const diagnostic=result.headers.get('X-Neo-Conversion-Log');
+ if(diagnostic)conversionLog=JSON.parse(diagnostic).join('\n');
+ if(!result.ok){conversionLog+='\nHTTP '+result.status+'\n'+await result.text();throw Error('Conversion failed. Open Conversion Log for details.');}
+ if(!diagnostic)conversionLog+='\nHTTP '+result.status+' (no server diagnostics received)';
  download(await result.blob(),'.puppet');info('Rigged puppet exported. Verify movement in Adobe.');
- }catch(e){info(e.message)}finally{button.disabled=false}
+ }catch(e){conversionLog+='\n'+e.message;info(e.message)}finally{button.disabled=false}
 };
 const presets={
 Sid:[513,176,559,176,538,295,100,21],
