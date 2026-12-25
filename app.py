@@ -174,12 +174,12 @@ class Page(h.BaseHTTPRequestHandler):
     master=f.read_bytes()
     if self.path=='/rig-preview':
      original=puppet_export.master_artwork(master)
-     fitted=data if puppet_export.layout(original)==puppet_export.layout(data) else fit_layers.fit(original,data)
+     fitted=data if puppet_export.layout(original)==puppet_export.layout(data) else fit_layers.fit(original,data,profile='shared' if self.headers.get('X-Neo-Fit')=='shared' else 'standard')
      return self.send(fit_layers.preview(fitted),'image/png')
     try: result=puppet_export.export_puppet(master,data)
     except ValueError as e:
      if not str(e).startswith('Artwork layout differs'):raise
-     fitted=fit_layers.fit(puppet_export.master_artwork(master),data)
+     fitted=fit_layers.fit(puppet_export.master_artwork(master),data,profile='shared' if self.headers.get('X-Neo-Fit')=='shared' else 'standard')
      result=puppet_export.export_puppet(master,fitted)
     return self.send(result,'application/octet-stream')
    except (ValueError,zipfile.BadZipFile,RuntimeError,OSError) as e:return self.send_error(400,str(e))
