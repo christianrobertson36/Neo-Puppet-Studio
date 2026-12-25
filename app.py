@@ -237,15 +237,19 @@ class Page(h.BaseHTTPRequestHandler):
     return self.send(puppet_export.export_puppet(data[:split],data[split:]),'application/octet-stream')
    except (ValueError,zipfile.BadZipFile,RuntimeError,OSError) as e:
     self.send_response(400);self.send_header('Content-Type','text/plain; charset=utf-8');self.end_headers();self.wfile.write(str(e).encode());return
-  if urlsplit(self.path).path=='/builder/submit':
+  if urlsplit(self.path).path in ('/builder/submit','/builder/views'):
    if self.headers.get('X-Neo')!='studio' or self.headers.get('Origin')!='http://'+self.headers.get('Host',''):return self.send_error(403)
    try:
     n=int(self.headers.get('Content-Length','0'))
     if not 0<n<=20000000:return self.send_error(413)
+    data=self.rfile.read(n)
+    if len(data)!=n:return self.send_error(400)
+    if urlsplit(self.path).path=='/builder/views':
+     return self.send(json.dumps(comfy_client.submit_views(data)).encode())
     q=parse_qs(urlsplit(self.path).query)
     pose=q.get('pose',['neutral'])[0];custom=q.get('custom',[''])[0]
     if (pose!='rig' and pose not in comfy_client.build_workflow.__globals__['PRESETS']) or len(custom)>2000:return self.send_error(400)
-    return self.send(json.dumps(comfy_client.submit(self.rfile.read(n),pose,custom)).encode())
+    return self.send(json.dumps(comfy_client.submit(data,pose,custom)).encode())
    except Exception:return self.send_error(502,'ComfyUI submission failed; check input and workflow')
   if self.path=='/finish-character':
    if not complete(self.headers.get('X-Character-Job','')):return self.send_error(400)

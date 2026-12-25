@@ -1,10 +1,101 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Neo AI Puppet Builder</title><style>body{font:16px system-ui;background:#151922;color:#eee;max-width:850px;margin:40px auto;padding:20px}a{color:#9bd4ff}label{display:block;margin:18px 0}input,select,textarea,button{font:inherit;padding:10px;max-width:100%}textarea{width:95%}button{cursor:pointer}img{max-width:100%;max-height:520px}pre{white-space:pre-wrap}</style><a href="/">← Neo Puppet Studio</a><p><a href="/rig-export">Export Rigged Puppet</a></p><h1>AI Puppet Builder</h1><p>Local Qwen character generation</p><label>Reference image <input id="file" type="file" accept="image/png,image/webp,image/jpeg"></label><img id="reference" alt="" hidden><label>Pose <select id="pose"><option value="rig">Auto Rig — detect skeleton</option><option value="neutral" selected>Neutral master</option><option value="singing">Microphone</option><option value="guitar">Guitar</option><option value="sitting">Sitting</option><option value="pointing">Pointing</option><option value="waving">Waving</option></select></label><label>Custom instruction (optional)<textarea id="custom" rows="3"></textarea></label><button id="generate">Generate pose</button><section id="review" hidden><h2>Rig review</h2><p>Drag the labelled joints into position. The skeleton overlay is a visual guide; body markers are estimated from the coloured skeleton lines; facial markers are approximate and adjustable.</p><label>Skeleton opacity <input id="opacity" type="range" min="0" max="100" value="65"></label><label>Editing mode <select id="editMode"><option value="all">All joints</option><option value="body">Body</option><option value="face">Face (zoom)</option></select></label><label><input type="checkbox" id="showLabels" checked> Show labels</label><canvas id="rigCanvas" style="width:100%;height:auto;touch-action:none"></canvas><label>Import saved rig <input id="importRig" type="file" accept=".json,application/json"></label><button id="transferRig">Open in PSD Studio</button> <button id="saveRig">Save joint coordinates</button></section><pre id="status" role="status"></pre><img id="result" alt="Generated pose" hidden><p><a id="download" hidden download="pose.png">Save generated PNG</a></p><script>
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Neo AI Puppet Builder</title><style>body{font:16px system-ui;background:#151922;color:#eee;max-width:850px;margin:40px auto;padding:20px}a{color:#9bd4ff}label{display:block;margin:18px 0}input,select,textarea,button{font:inherit;padding:10px;max-width:100%}textarea{width:95%}button{cursor:pointer}img{max-width:100%;max-height:520px}pre{white-space:pre-wrap}button.primary{background:#bdf78b;border:0;color:#172019;font-weight:700;border-radius:8px}button:disabled{opacity:.5;cursor:wait}.views-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:16px 0}.view-card{background:#202634;border:1px solid #3b4658;border-radius:10px;padding:12px;min-width:0}.view-card h3{font-size:15px;margin:0 0 10px}.view-preview{height:240px;display:grid;place-items:center;background:#10151e;border-radius:6px;overflow:hidden}.view-preview img{width:100%;height:100%;max-height:240px;object-fit:contain;cursor:zoom-in;background:white}.view-card p{font-size:13px;min-height:34px;color:#c1cbd8}.view-card button,.view-card a{font-size:13px;padding:7px;display:inline-block;margin:3px 2px}.view-actions{display:flex;flex-wrap:wrap;align-items:center;gap:4px}#viewProgress{width:100%;height:8px;accent-color:#bdf78b}#viewDialog{max-width:90vw;max-height:90vh;background:#151922;color:white;border:1px solid #485467;border-radius:10px}#viewDialog img{max-width:80vw;max-height:72vh;display:block;margin:10px auto;background:white}#viewDialog::backdrop{background:#000c}[hidden]{display:none!important}</style><a href="/">← Neo Puppet Studio</a><p><a href="/rig-export">Export Rigged Puppet</a></p><h1>AI Puppet Builder</h1><p>Local Qwen character generation</p><label>Reference image <input id="file" type="file" accept="image/png,image/webp,image/jpeg"></label><img id="reference" alt="" hidden><label>Pose <select id="pose"><option value="rig">Auto Rig — detect skeleton</option><option value="neutral" selected>Neutral master</option><option value="singing">Microphone</option><option value="guitar">Guitar</option><option value="sitting">Sitting</option><option value="pointing">Pointing</option><option value="waving">Waving</option></select></label><label>Custom instruction (optional)<textarea id="custom" rows="3"></textarea></label><button id="generate">Generate pose</button> <button id="generateViews" class="primary">Generate All Views</button><section id="viewPanel" hidden><h2>Character view previews</h2><p id="viewStatus" role="status" aria-live="polite"></p><progress id="viewProgress" max="5" value="0"></progress><div class="views-grid" id="viewGrid"></div><p>Review the character consistency before using a view. Side and rear views need their own rig review.</p></section><dialog id="viewDialog"><form method="dialog"><button>Close preview</button></form><h3 id="viewDialogTitle"></h3><img id="viewDialogImage" alt="Enlarged character view"></dialog><section id="review" hidden><h2>Rig review</h2><p>Drag the labelled joints into position. The skeleton overlay is a visual guide; body markers are estimated from the coloured skeleton lines; facial markers are approximate and adjustable.</p><label>Skeleton opacity <input id="opacity" type="range" min="0" max="100" value="65"></label><label>Editing mode <select id="editMode"><option value="all">All joints</option><option value="body">Body</option><option value="face">Face (zoom)</option></select></label><label><input type="checkbox" id="showLabels" checked> Show labels</label><canvas id="rigCanvas" style="width:100%;height:auto;touch-action:none"></canvas><label>Import saved rig <input id="importRig" type="file" accept=".json,application/json"></label><button id="transferRig">Open in PSD Studio</button> <button id="saveRig">Save joint coordinates</button></section><pre id="status" role="status"></pre><img id="result" alt="Generated pose" hidden><p><a id="download" hidden download="pose.png">Save generated PNG</a></p><script>
 const el=id=>document.getElementById(id);
 async function png(f){if(f.type==='image/png')return f;const im=await createImageBitmap(f);const c=document.createElement('canvas');c.width=im.width;c.height=im.height;c.getContext('2d').drawImage(im,0,0);im.close();return await new Promise((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(Error('PNG conversion failed')),'image/png'));}
 
 let refURL;
-el('file').onchange=()=>{if(refURL)URL.revokeObjectURL(refURL);const f=el('file').files[0];if(f){refURL=URL.createObjectURL(f);el('reference').src=refURL;el('reference').hidden=false;}};
-el('generate').onclick=async()=>{const f=el('file').files[0];if(!f){el('status').textContent='Select an image first.';return;}el('generate').disabled=true;el('review').hidden=true;const rigMode=el('pose').value==='rig';el('result').hidden=true;el('download').hidden=true;try{el('status').textContent='Submitting to ComfyUI…';const q=new URLSearchParams({pose:el('pose').value,custom:el('custom').value});let r=await fetch('/builder/submit?'+q,{method:'POST',headers:{'X-Neo':'studio','Content-Type':'image/png'},body:await png(f)});if(!r.ok)throw Error(await r.text());const job=(await r.json()).prompt_id;if(!job)throw Error('No job ID returned');el('status').textContent='Queued or generating…';for(let i=0;i<600;i++){await new Promise(resolve=>setTimeout(resolve,2000));r=await fetch('/builder/history/'+encodeURIComponent(job));if(!r.ok)throw Error(await r.text());const h=(await r.json())[job];if(!h)continue;if(h.status?.status_str==='error')throw Error('ComfyUI generation failed. Check ComfyUI history.');const output=Object.values(h.outputs||{}).flatMap(x=>x.images||[]).find(x=>x.type==='output');if(output){const url='/builder/image?'+new URLSearchParams({filename:output.filename,subfolder:output.subfolder||''});el('result').src=url;el('result').hidden=false;el('download').href=url;el('download').hidden=false;el('status').textContent='Complete. Review the generated pose or skeleton.';if(rigMode)await reviewRig(f,url);return;}}throw Error('Timed out waiting for generation');}catch(e){el('status').textContent=e.message;}finally{el('generate').disabled=false;}};
+el('file').onchange=()=>{el('review').hidden=true;if(refURL)URL.revokeObjectURL(refURL);const f=el('file').files[0];if(f){refURL=URL.createObjectURL(f);el('reference').src=refURL;el('reference').hidden=false;}};
+el('generate').onclick=async()=>{const f=el('file').files[0];if(!f){el('status').textContent='Select an image first.';return;}el('generate').disabled=true;el('generateViews').disabled=true;el('file').disabled=true;el('review').hidden=true;const rigMode=el('pose').value==='rig';el('result').hidden=true;el('download').hidden=true;try{el('status').textContent='Submitting to ComfyUI…';const q=new URLSearchParams({pose:el('pose').value,custom:el('custom').value});let r=await fetch('/builder/submit?'+q,{method:'POST',headers:{'X-Neo':'studio','Content-Type':'image/png'},body:await png(f)});if(!r.ok)throw Error(await r.text());const job=(await r.json()).prompt_id;if(!job)throw Error('No job ID returned');el('status').textContent='Queued or generating…';for(let i=0;i<600;i++){await new Promise(resolve=>setTimeout(resolve,2000));r=await fetch('/builder/history/'+encodeURIComponent(job));if(!r.ok)throw Error(await r.text());const h=(await r.json())[job];if(!h)continue;if(h.status?.status_str==='error')throw Error('ComfyUI generation failed. Check ComfyUI history.');const output=Object.values(h.outputs||{}).flatMap(x=>x.images||[]).find(x=>x.type==='output');if(output){const url='/builder/image?'+new URLSearchParams({filename:output.filename,subfolder:output.subfolder||''});el('result').src=url;el('result').hidden=false;el('download').href=url;el('download').hidden=false;el('status').textContent='Complete. Review the generated pose or skeleton.';if(rigMode)await reviewRig(f,url);return;}}throw Error('Timed out waiting for generation');}catch(e){el('status').textContent=e.message;}finally{el('generate').disabled=false;el('generateViews').disabled=false;el('file').disabled=false;}};
+
+const viewDefinitions=[
+ ['view-front','Front · 0°'],['view-three-quarter','Front ¾ · 45°'],['view-side','Side · 90°'],
+ ['view-rear-quarter','Rear ¾ · 135°'],['view-back','Back · 180°']
+];
+let viewRows=[],batchSource=null,viewBusy=false;
+const viewDelay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+function viewLock(on){
+ viewBusy=on;for(const id of ['generate','generateViews','file'])el(id).disabled=on;
+ for(const row of viewRows){row.retry.disabled=on;row.use.disabled=on}
+}
+function viewProgress(){
+ const ready=viewRows.filter(v=>v.state==='ready').length,failed=viewRows.filter(v=>v.state==='error').length;
+ el('viewProgress').value=ready+failed;
+ el('viewStatus').textContent=ready+' / '+viewRows.length+' views ready'+(failed?' · '+failed+' failed':'')+(viewBusy?' · ComfyUI queue running…':'');
+}
+function viewState(row,state,message){row.state=state;row.status.textContent=message;row.retry.hidden=state!=='error'||!batchSource;viewProgress()}
+function makeViewRow(key,label){
+ const card=document.createElement('article');card.className='view-card';
+ const title=document.createElement('h3');title.textContent=label;
+ const frame=document.createElement('div');frame.className='view-preview';
+ const img=document.createElement('img');img.alt=label+' character view';img.hidden=true;
+ const status=document.createElement('p');status.textContent='Waiting to queue';
+ const actions=document.createElement('div');actions.className='view-actions';
+ const save=document.createElement('a');save.textContent='Download PNG';save.hidden=true;
+ const retry=document.createElement('button');retry.textContent='Retry';retry.hidden=true;
+ const use=document.createElement('button');use.textContent='Use as reference';use.hidden=true;
+ frame.append(img);actions.append(save,use,retry);card.append(title,frame,status,actions);el('viewGrid').append(card);
+ const row={key,label,img,status,save,retry,use,state:'waiting',job:null,url:null};
+ img.onclick=()=>{el('viewDialogTitle').textContent=label;el('viewDialogImage').src=row.url;el('viewDialog').showModal()};
+ use.onclick=async()=>{if(viewBusy||!row.url)return;try{
+  const response=await fetch(row.url);if(!response.ok)throw Error('View unavailable');
+  const transfer=new DataTransfer();transfer.items.add(new File([await response.blob()],key+'.png',{type:'image/png'}));
+  el('file').files=transfer.files;el('file').dispatchEvent(new Event('change'));el('pose').value='rig';
+  el('status').textContent=label+' selected. Click Generate pose to detect and review its rig.';el('file').scrollIntoView({behavior:'smooth',block:'center'});
+ }catch(e){row.status.textContent=e.message}};
+ retry.onclick=()=>retryView(row);
+ return row;
+}
+async function queueViews(){
+ const file=el('file').files[0];if(!file){el('status').textContent='Select a reference image first.';return}
+ for(const row of viewRows)if(row.url)URL.revokeObjectURL(row.url);
+ batchSource=null;el('viewGrid').replaceChildren();viewRows=viewDefinitions.map(([key,label])=>makeViewRow(key,label));
+ el('viewPanel').hidden=false;el('viewDialog').close();el('viewDialogImage').removeAttribute('src');el('status').textContent='';viewLock(true);viewProgress();
+ try{
+  batchSource=await png(file);
+  const response=await fetch('/builder/views',{method:'POST',headers:{'X-Neo':'studio','Content-Type':'image/png'},body:batchSource});
+  if(!response.ok)throw Error('Could not queue views. Check ComfyUI connection.');
+  const jobs=(await response.json()).views||[];
+  for(const row of viewRows){
+   const item=jobs.find(j=>j.view===row.key);
+   if(item?.prompt_id){row.job=item.prompt_id;viewState(row,'queued','Queued…')}
+   else viewState(row,'error',item?.error||'No job returned');
+  }
+  await pollViews(viewRows);
+ }catch(e){for(const row of viewRows.filter(r=>['waiting','queued'].includes(r.state)))viewState(row,'error',e.message)}
+ finally{viewLock(false);viewProgress()}
+}
+async function pollViews(rows){
+ const deadline=Date.now()+45*60*1000;
+ while(rows.some(r=>r.state==='queued')&&Date.now()<deadline){
+  await viewDelay(2500);
+  await Promise.all(rows.filter(r=>r.state==='queued').map(async row=>{
+   try{
+    const response=await fetch('/builder/history/'+encodeURIComponent(row.job));if(!response.ok)throw Error('Waiting for ComfyUI history…');
+    const history=(await response.json())[row.job];if(!history)return;
+    if(history.status?.status_str==='error'){viewState(row,'error','Generation failed — retry this view.');return}
+    const output=Object.values(history.outputs||{}).flatMap(o=>o.images||[]).find(o=>o.type==='output');
+    if(!output){if(history.status?.completed)viewState(row,'error','No image returned.');return}
+    const url='/builder/image?'+new URLSearchParams({filename:output.filename,subfolder:output.subfolder||''});
+    const image=await fetch(url);if(!image.ok)throw Error('Preview not ready yet…');
+    if(row.url)URL.revokeObjectURL(row.url);
+    row.url=URL.createObjectURL(await image.blob());row.img.src=row.url;row.img.hidden=false;
+    row.save.href=row.url;row.save.download=row.key+'.png';row.save.hidden=false;row.use.hidden=false;
+    viewState(row,'ready','Ready to review');
+   }catch(e){row.status.textContent=e.message}
+  }));
+ }
+ for(const row of rows.filter(r=>r.state==='queued'))viewState(row,'error','Timed out waiting. Check the ComfyUI queue before retrying.');
+}
+async function retryView(row){
+ if(viewBusy||!batchSource)return;
+ viewLock(true);viewState(row,'queued','Submitting…');
+ try{
+  const response=await fetch('/builder/submit?'+new URLSearchParams({pose:row.key}),{method:'POST',headers:{'X-Neo':'studio','Content-Type':'image/png'},body:batchSource});
+  if(!response.ok)throw Error('Could not queue this view');
+  row.job=(await response.json()).prompt_id;if(!row.job)throw Error('No job returned');
+  await pollViews([row]);
+ }catch(e){viewState(row,'error',e.message)}finally{viewLock(false);viewProgress()}
+}
+el('generateViews').onclick=queueViews;
 
 let rigPoints=[],rigBase,rigSkeleton,active=-1;
 const canvas=el('rigCanvas'),ctx=canvas.getContext('2d');

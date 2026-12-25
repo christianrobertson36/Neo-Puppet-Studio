@@ -10,6 +10,19 @@ PRESETS = {
     "waving": "Stand waving with one raised hand.",
 }
 
+# Each view is generated as a separate image from the same original
+# reference, rather than chaining edits and accumulating identity drift.
+VIEW_PRESETS = {
+    "view-front": ("Front · 0°", "Full-body orthographic front view, directly facing the camera."),
+    "view-three-quarter": ("Front ¾ · 45°", "Full-body orthographic three-quarter front view, turned 45 degrees toward the viewer's right. Show the front and one side."),
+    "view-side": ("Side · 90°", "Full-body orthographic side profile, turned 90 degrees toward the viewer's right. Show the character's side, not a three-quarter view."),
+    "view-rear-quarter": ("Rear ¾ · 135°", "Full-body orthographic rear three-quarter view, turned 135 degrees toward the viewer's right. Show the back and one side; the face mostly away."),
+    "view-back": ("Back · 180°", "Full-body orthographic back view, directly facing away from the camera. Show the back of the head and clothing, no frontal facial features."),
+}
+PRESETS.update({key: instruction + " Keep a neutral standing A-pose, arms slightly away from body, feet planted, same camera height, scale and framing. Rotate the whole character, not just the head. Do not add accessories."
+                for key, (_, instruction) in VIEW_PRESETS.items()})
+
+
 def build_workflow(image, pose="neutral", custom="", seed=None):
     instruction = custom.strip() or PRESETS[pose]
     prompt = ("Preserve the exact character identity, face, clothing, proportions, "
@@ -33,3 +46,4 @@ def build_workflow(image, pose="neutral", custom="", seed=None):
     decoded = node(11, "VAEDecode", samples=sample, vae=vae)
     node(12, "SaveImage", images=decoded, filename_prefix="NeoPuppet/pose")
     return graph
+
