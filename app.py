@@ -154,7 +154,7 @@ class Page(h.BaseHTTPRequestHandler):
     if not 0<n<=20000000:return self.send_error(413)
     q=parse_qs(urlsplit(self.path).query)
     pose=q.get('pose',['neutral'])[0];custom=q.get('custom',[''])[0]
-    if pose not in comfy_client.build_workflow.__globals__['PRESETS'] or len(custom)>2000:return self.send_error(400)
+    if (pose!='rig' and pose not in comfy_client.build_workflow.__globals__['PRESETS']) or len(custom)>2000:return self.send_error(400)
     return self.send(json.dumps(comfy_client.submit(self.rfile.read(n),pose,custom)).encode())
    except Exception:return self.send_error(502,'ComfyUI submission failed; check input and workflow')
   if self.path=='/finish-character':
