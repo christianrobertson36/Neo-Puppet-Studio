@@ -81,19 +81,6 @@ def fit(master, artwork):
                 image=fitted
             else:
                 image=image.resize((w,h),Image.Resampling.LANCZOS)
-            # Extend torso artwork into its existing transparent lower margin.
-            if key(target["name"])=="torso":
-                alpha=source["pixels"].get(-1)
-                if alpha and alpha[:2]==b"\0\0" and len(alpha)==2+sw*sh:
-                    mask=Image.frombytes("L",(sw,sh),alpha[2:]).resize((w,h),Image.Resampling.LANCZOS)
-                    # Copy the last opaque jacket pixels down a short distance.
-                    ip=image.load(); mp=mask.load()
-                    for xx in range(w):
-                        bottom=next((yy for yy in range(h-1,-1,-1) if mp[xx,yy]>220),None)
-                        if bottom is not None and bottom>h*.65:
-                            for yy in range(bottom+1,min(h,bottom+1+max(2,round(h*.06)))):
-                                if mp[xx,yy]<220:
-                                    ip[xx,yy]=ip[xx,bottom]
             if key(target["name"])=="neutral" and cid==-1:
                 image=Image.new("L",(w,h),0)
             channel=b"\0\0"+image.tobytes()
