@@ -71,3 +71,16 @@ def master_artwork(template):
         artwork=source.read(psds[0])
         layout(artwork)
         return artwork
+
+def master_geometry(template):
+    header, records = layout(master_artwork(template))
+    return {
+        "width": struct.unpack(">I",header[18:22])[0],
+        "height": struct.unpack(">I",header[14:18])[0],
+        "layers": [
+            {"name": next((v[4:].decode("utf-16-be",errors="replace").rstrip("\\x00") for k,v in tags if k==b"luni"),name.decode("macroman",errors="replace")),
+             "bounds": list(struct.unpack(">iiii",bounds)),
+             "group": any(k in (b"lsct",b"lsdk") and len(v)>=4 and struct.unpack(">I",v[:4])[0] in (1,2,3) for k,v in tags)}
+            for bounds,channels,blend,name,tags in records
+        ]
+    }
