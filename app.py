@@ -155,13 +155,14 @@ class Page(h.BaseHTTPRequestHandler):
    return self.send(f,{'.png':'image/png','.json':'application/json'}.get(f.suffix,'application/octet-stream'))
   self.send(director if path=='/director' else christmas if path=='/christmas' else page,'text/html; charset=utf-8')
  def do_POST(self):
-  if urlsplit(self.path).path in ('/rig-master-install','/rig-export-stored','/rig-preview'):
+  if urlsplit(self.path).path in ('/rig-master-install','/rig-export-stored','/rig-preview','/psd-preview'):
    if self.headers.get('X-Neo')!='studio' or self.headers.get('Origin')!='http://'+self.headers.get('Host',''):return self.send_error(403)
    try:
     n=int(self.headers.get('Content-Length','0'))
     if not 0<n<=100000000:return self.send_error(413)
     data=self.rfile.read(n)
     if len(data)!=n:return self.send_error(400)
+    if self.path=='/psd-preview':return self.send(fit_layers.preview(data),'image/png')
     f=work/'MasterRig.puppet'
     if self.path=='/rig-master-install':
      puppet_export.export_puppet(data,puppet_export.master_artwork(data))
