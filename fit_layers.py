@@ -173,7 +173,7 @@ def preview(artwork):
     return out.getvalue()
 
 
-def baseline_fit(master, artwork, proportional=False):
+def baseline_fit(master, artwork, proportional=False, anchored=False):
     mh,prefix,count,targets,tail,_=parse(master)
     sh,_,_,sources,_,_=parse(artwork)
     def key(name): return name.lstrip("+").strip().casefold()
@@ -212,15 +212,23 @@ def baseline_fit(master, artwork, proportional=False):
         st,sl,sb,sr=source["bounds"]; sw,sh=sr-sl,sb-st
         if max(w*h,sw*sh)>16000000: raise ValueError("Layer too large")
         placement=None
-        if proportional:
+        if proportional or anchored:
             alpha=source["pixels"].get(-1)
             if alpha and alpha[:2]==b"\0\0" and len(alpha)==2+sw*sh:
                 box=Image.frombytes("L",(sw,sh),alpha[2:]).getbbox()
                 if box:
                     bw,bh=box[2]-box[0],box[3]-box[1]
-                    scale=min(w/bw,h/bh)
+                    tx,ty,tw,th=0,0,w,h
+                    if anchored:
+                        ma=target["pixels"].get(-1)
+                        if not ma or ma[:2]!=b"\0\0" or len(ma)!=2+w*h:
+                            raise ValueError("Anchored fit requires raw master alpha: "+target["name"])
+                        mb=Image.frombytes("L",(w,h),ma[2:]).getbbox()
+                        if mb:
+                            tx,ty=mb[:2];tw,th=mb[2]-tx,mb[3]-ty
+                    scale=min(tw/bw,th/bh)
                     nw,nh=max(1,round(bw*scale)),max(1,round(bh*scale))
-                    placement=(box,nw,nh,(w-nw)//2,(h-nh)//2)
+                    placement=(box,nw,nh,tx+(tw-nw)//2,ty+(th-nh)//2)
         for cid,offset,_ in target["channels"]:
             raw=source["pixels"].get(cid)
             if raw is None or raw[:2]!=b"\0\0" or len(raw)!=2+sw*sh: raise ValueError("Expected raw source channel: "+target["name"])
@@ -263,4 +271,4 @@ def baseline_fit(master, artwork, proportional=False):
 def fit(master, artwork, profile="standard"):
     if profile == "shared":
         return experimental_fit(master, artwork, profile)
-    return baseline_fit(master, artwork, proportional=profile=="proportional")
+    return baseline_fit(master, artwork, proportional=profile=="proportional", anchored=profile=="anchored")
