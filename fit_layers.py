@@ -117,3 +117,22 @@ def fit(master, artwork):
         raise ValueError("Unsupported composite format")
     preview=b"\0\0"+b"".join(Image.frombytes("L",(source_w,source_h),composite[2+i*size:2+(i+1)*size]).resize((width,height),Image.Resampling.LANCZOS).tobytes() for i in range(channels))
     return prefix+struct.pack(">I",len(outer))+outer+preview
+
+def preview(artwork):
+    header,_,_,records,_,_=parse(artwork)
+    h,w=struct.unpack(">II",header[14:22])
+    canvas=Image.new("RGBA",(w,h))
+    for rec in records:
+        t,l,b,r=rec["bounds"]
+        if b<=t or r<=l: continue
+        if rec["record"][16+2+6*len(rec["channels"])+10]&2: continue
+        planes=[]
+        for cid in (0,1,2,-1):
+            raw=rec["pixels"].get(cid)
+            if not raw or raw[:2]!=b"\0\0" or len(raw)!=2+(r-l)*(b-t):
+                raise ValueError("Preview requires raw RGBA layers")
+            planes.append(Image.frombytes("L",(r-l,b-t),raw[2:]))
+        canvas.alpha_composite(Image.merge("RGBA",planes),(l,t))
+    out=io.BytesIO()
+    canvas.save(out,format="PNG")
+    return out.getvalue()
