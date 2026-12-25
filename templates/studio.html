@@ -159,7 +159,17 @@ let pc=canvas(w,h),pg=pc.getContext('2d'),radius=Math.max(2,w*.22);
 pg.drawImage(org.c,0,0);pg.globalCompositeOperation='destination-in';
 let mask=pg.createRadialGradient(w/2,h/2,radius*.83,w/2,h/2,radius);mask.addColorStop(0,'white');mask.addColorStop(1,'transparent');pg.fillStyle=mask;pg.fillRect(0,0,w,h);
 let ec=canvas(w,h),eg=ec.getContext('2d');eg.drawImage(org.c,0,0);
-let fill=eg.createRadialGradient(w/2,h/2,0,w/2,h/2,radius*1.15);fill.addColorStop(0,'#eee9dc');fill.addColorStop(.83,'#eee9dc');fill.addColorStop(1,'rgba(238,233,220,0)');eg.fillStyle=fill;eg.fillRect(0,0,w,h);
+// Reconstruct the area beneath the pupil from nearby original eye pixels.
+let ed=eg.getImageData(0,0,w,h), pix=ed.data, original=new Uint8ClampedArray(pix);
+for(let yy=0;yy<h;yy++)for(let xx=0;xx<w;xx++){
+ let dx=xx+.5-w/2,dy=yy+.5-h/2,d=Math.hypot(dx,dy);
+ if(d>=radius*1.05)continue;
+ let sy=Math.max(0,Math.min(h-1,Math.round(h/2+(dy<0?-1:1)*radius*1.12)));
+ let sx=Math.max(0,Math.min(w-1,xx));
+ let p=4*(yy*w+xx),q=4*(sy*w+sx),mix=Math.min(1,(radius*1.05-d)/Math.max(1,radius*.2));
+ for(let k=0;k<3;k++)pix[p+k]=original[p+k]*(1-mix)+original[q+k]*mix;
+}
+eg.putImageData(ed,0,0);
 eyes.push([patch(ec,x,y),patch(clean,x,y),patch(pc,x,y),org])}
 let {x,y,w,h,clean,org}=region(F[4],F[5],F[6]*1.23,F[6]*.63,false)
 mouth.push(org)
