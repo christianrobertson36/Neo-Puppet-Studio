@@ -130,12 +130,12 @@ $('fitPreview').onclick=async()=>{
  const artwork=psd(W,H,layers.slice(),src.getContext('2d').getImageData(0,0,W,H).data,active.n);
  const response=await fetch('/rig-preview',{method:'POST',headers:{'X-Neo':'studio','Content-Type':'application/octet-stream'},body:artwork});
  if(!response.ok)throw Error(await response.text());
- const url=URL.createObjectURL(await response.blob());
+ const previewBlob=await response.blob();const url=URL.createObjectURL(previewBlob);
  const dialog=document.createElement('dialog');dialog.style.cssText='background:#171b24;color:white;border:1px solid #536074;border-radius:12px;width:min(850px,90vw);max-width:90vw;max-height:94vh;padding:16px';
  const title=document.createElement('h3');title.textContent='Fitted artwork — neutral pose';
  const img=document.createElement('img');img.src=url;img.style.cssText='display:block;width:100%;height:72vh;max-width:none;max-height:none;object-fit:contain;background:#333;margin:8px auto';
  const close=document.createElement('button');close.textContent='Close preview';close.onclick=()=>dialog.close();
- dialog.append(title,img,close);document.body.append(dialog);dialog.onclose=()=>{URL.revokeObjectURL(url);dialog.remove()};dialog.showModal();
+ const copy=document.createElement('button');copy.textContent='Copy image';copy.onclick=async()=>{try{if(!navigator.clipboard||!window.ClipboardItem)throw Error('Clipboard unavailable');await navigator.clipboard.write([new ClipboardItem({'image/png':previewBlob})]);copy.textContent='Copied!'}catch(e){copy.textContent='Right-click image → Copy image';}};const save=document.createElement('button');save.textContent='Save PNG';save.onclick=()=>{const link=document.createElement('a');link.href=url;link.download=active.n+'-preview.png';link.click()};dialog.append(title,img,copy,save,close);document.body.append(dialog);dialog.onclose=()=>{URL.revokeObjectURL(url);dialog.remove()};dialog.showModal();
  }catch(e){info(e.message)}finally{button.disabled=false}
 };
 $('rigExporter').onclick=async()=>{
