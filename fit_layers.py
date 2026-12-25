@@ -173,7 +173,7 @@ def preview(artwork):
     return out.getvalue()
 
 
-def baseline_fit(master, artwork):
+def baseline_fit(master, artwork, proportional=False):
     mh,prefix,count,targets,tail,_=parse(master)
     sh,_,_,sources,_,_=parse(artwork)
     def key(name): return name.lstrip("+").strip().casefold()
@@ -211,11 +211,26 @@ def baseline_fit(master, artwork):
         if source is None: raise ValueError("Missing artwork layer: "+target["name"])
         st,sl,sb,sr=source["bounds"]; sw,sh=sr-sl,sb-st
         if max(w*h,sw*sh)>16000000: raise ValueError("Layer too large")
+        placement=None
+        if proportional:
+            alpha=source["pixels"].get(-1)
+            if alpha and alpha[:2]==b"\0\0" and len(alpha)==2+sw*sh:
+                box=Image.frombytes("L",(sw,sh),alpha[2:]).getbbox()
+                if box:
+                    bw,bh=box[2]-box[0],box[3]-box[1]
+                    scale=min(w/bw,h/bh)
+                    nw,nh=max(1,round(bw*scale)),max(1,round(bh*scale))
+                    placement=(box,nw,nh,(w-nw)//2,(h-nh)//2)
         for cid,offset,_ in target["channels"]:
             raw=source["pixels"].get(cid)
             if raw is None or raw[:2]!=b"\0\0" or len(raw)!=2+sw*sh: raise ValueError("Expected raw source channel: "+target["name"])
             image=Image.frombytes("L",(sw,sh),raw[2:])
-            if key(target["name"])=="face background":
+            if placement:
+                box,nw,nh,x,y=placement
+                fitted=Image.new("L",(w,h))
+                fitted.paste(image.crop(box).resize((nw,nh),Image.Resampling.LANCZOS),(x,y))
+                image=fitted
+            elif key(target["name"])=="face background":
                 anchors=face_rows(source,target)
                 fitted=Image.new("L",(w,h))
                 for (ta,sa),(tb,sb) in zip(anchors,anchors[1:]):
@@ -248,4 +263,4 @@ def baseline_fit(master, artwork):
 def fit(master, artwork, profile="standard"):
     if profile == "shared":
         return experimental_fit(master, artwork, profile)
-    return baseline_fit(master, artwork)
+    return baseline_fit(master, artwork, proportional=profile=="proportional")
