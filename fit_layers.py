@@ -29,7 +29,7 @@ def parse(data):
         for cid,offset,length in rec["channels"]: rec["pixels"][cid]=take(length)
     return header,prefix,count,records,data[inner_end:outer_end],data[outer_end:]
 
-def fit(master, artwork, profile="standard"):
+def experimental_fit(master, artwork, profile="standard"):
     mh,prefix,count,targets,tail,_=parse(master)
     sh,_,_,sources,_,_=parse(artwork)
     def key(name): return name.lstrip("+").strip().casefold()
@@ -171,3 +171,81 @@ def preview(artwork):
     out=io.BytesIO()
     canvas.save(out,format="PNG")
     return out.getvalue()
+
+
+def baseline_fit(master, artwork):
+    mh,prefix,count,targets,tail,_=parse(master)
+    sh,_,_,sources,_,_=parse(artwork)
+    def key(name): return name.lstrip("+").strip().casefold()
+    lookup={}
+    for s in sources:
+        t,l,b,r=s["bounds"]
+        if b>t and r>l:
+            k=key(s["name"])
+            if k in lookup: raise ValueError("Ambiguous source layer: "+k)
+            lookup[k]=s
+    records=[]; pixels=[]
+    target_lookup={key(v["name"]):v for v in targets}
+    def face_rows(source,target):
+        st,sl,sb,sr=source["bounds"]; t,l,b,r=target["bounds"]
+        anchors=[(0.,0.),(1.,1.)]
+        for name in ("neutral",):
+            sm=lookup.get(name); tm=target_lookup.get(name)
+            if sm and tm:
+                sy=( (sm["bounds"][0]+sm["bounds"][2])/2-st)/(sb-st)
+                ty=( (tm["bounds"][0]+tm["bounds"][2])/2-t)/(b-t)
+                if 0.05<sy<.95 and 0.05<ty<.95: anchors.append((ty,sy))
+        anchors.sort()
+        return anchors
+
+    width,height=struct.unpack(">II",mh[14:22])[::-1]
+    if width*height>16000000: raise ValueError("Master canvas too large")
+    for target in targets:
+        t,l,b,r=target["bounds"]; w,h=r-l,b-t
+        record=bytearray(target["record"])
+        if w<=0 or h<=0:
+            records.append(record)
+            pixels.extend(target["pixels"][cid] for cid,_,_ in target["channels"])
+            continue
+        source=lookup.get(key(target["name"]))
+        if source is None: raise ValueError("Missing artwork layer: "+target["name"])
+        st,sl,sb,sr=source["bounds"]; sw,sh=sr-sl,sb-st
+        if max(w*h,sw*sh)>16000000: raise ValueError("Layer too large")
+        for cid,offset,_ in target["channels"]:
+            raw=source["pixels"].get(cid)
+            if raw is None or raw[:2]!=b"\0\0" or len(raw)!=2+sw*sh: raise ValueError("Expected raw source channel: "+target["name"])
+            image=Image.frombytes("L",(sw,sh),raw[2:])
+            if key(target["name"])=="face background":
+                anchors=face_rows(source,target)
+                fitted=Image.new("L",(w,h))
+                for (ta,sa),(tb,sb) in zip(anchors,anchors[1:]):
+                    y0,y1=round(ta*h),round(tb*h)
+                    if y1>y0:
+                        fitted.paste(image.resize((w,y1-y0),Image.Resampling.LANCZOS,box=(0,sa*sh,sw,sb*sh)),(0,y0))
+                image=fitted
+            else:
+                image=image.resize((w,h),Image.Resampling.LANCZOS)
+            if key(target["name"])=="neutral" and cid==-1:
+                image=Image.new("L",(w,h),0)
+            channel=b"\0\0"+image.tobytes()
+            struct.pack_into(">I",record,offset,len(channel));pixels.append(channel)
+        records.append(record)
+    layer=struct.pack(">h",count)+b"".join(records)+b"".join(pixels)
+    if len(layer)%2: layer+=b"\0"
+    outer=struct.pack(">I",len(layer))+layer+tail
+    # Composite preview uses the new artwork, scaled to master canvas.
+    _,_,_,_,_,composite=parse(artwork)
+    source_h,source_w=struct.unpack(">II",artwork[14:22])
+    channels=struct.unpack(">H",mh[12:14])[0]
+    source_channels=struct.unpack(">H",artwork[12:14])[0]
+    size=source_w*source_h
+    if composite[:2]!=b"\0\0" or len(composite)<2+size*source_channels or channels!=source_channels:
+        raise ValueError("Unsupported composite format")
+    preview=b"\0\0"+b"".join(Image.frombytes("L",(source_w,source_h),composite[2+i*size:2+(i+1)*size]).resize((width,height),Image.Resampling.LANCZOS).tobytes() for i in range(channels))
+    return prefix+struct.pack(">I",len(outer))+outer+preview
+
+
+def fit(master, artwork, profile="standard"):
+    if profile == "shared":
+        return experimental_fit(master, artwork, profile)
+    return baseline_fit(master, artwork)
