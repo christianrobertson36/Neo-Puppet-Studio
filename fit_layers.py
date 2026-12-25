@@ -29,7 +29,7 @@ def parse(data):
         for cid,offset,length in rec["channels"]: rec["pixels"][cid]=take(length)
     return header,prefix,count,records,data[inner_end:outer_end],data[outer_end:]
 
-def fit(master, artwork):
+def fit(master, artwork, profile="standard"):
     mh,prefix,count,targets,tail,_=parse(master)
     sh,_,_,sources,_,_=parse(artwork)
     def key(name): return name.lstrip("+").strip().casefold()
@@ -90,11 +90,29 @@ def fit(master, artwork):
                 ta_y=sum(ta["bounds"][0]+.18*(ta["bounds"][2]-ta["bounds"][0]) for sa,ta in pairs)/len(pairs)
                 if st+2<sa_y<sb-2 and t+2<ta_y<b-2:
                     upper_anchor=(sa_y-st,round(ta_y-t))
+        # Optional common body transform for characters with unusual proportions.
+        # Map every body layer through the same coordinate system so seams
+        # coincide. Keep the master bounds and reject clipping via preview.
+        common=None
+        if profile=="shared" and part in ("torso","left arm","right arm","left leg","right leg"):
+            body_names=("torso","left arm","right arm","left leg","right leg")
+            ss=[lookup[n]["bounds"] for n in body_names if n in lookup]
+            tt=[target_lookup[n]["bounds"] for n in body_names if n in target_lookup]
+            if len(ss)==len(tt)==5:
+                sy0=min(q[0] for q in ss); sy1=max(q[2] for q in ss)
+                ty0=min(q[0] for q in tt); ty1=max(q[2] for q in tt)
+                sx0=min(q[1] for q in ss); sx1=max(q[3] for q in ss)
+                tx0=min(q[1] for q in tt); tx1=max(q[3] for q in tt)
+                if ty1>ty0 and tx1>tx0:
+                    ax=(sx1-sx0)/(tx1-tx0); ay=(sy1-sy0)/(ty1-ty0)
+                    common=(ax,0,sx0+(l-tx0)*ax-sl,0,ay,sy0+(t-ty0)*ay-st)
         for cid,offset,_ in target["channels"]:
             raw=source["pixels"].get(cid)
             if raw is None or raw[:2]!=b"\0\0" or len(raw)!=2+sw*sh: raise ValueError("Expected raw source channel: "+target["name"])
             image=Image.frombytes("L",(sw,sh),raw[2:])
-            if key(target["name"])=="face background":
+            if common is not None:
+                image=image.transform((w,h),Image.Transform.AFFINE,common,Image.Resampling.BICUBIC,fillcolor=0)
+            elif key(target["name"])=="face background":
                 anchors=face_rows(source,target)
                 fitted=Image.new("L",(w,h))
                 for (ta,sa),(tb,sb) in zip(anchors,anchors[1:]):
