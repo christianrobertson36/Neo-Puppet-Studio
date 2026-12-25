@@ -1,0 +1,191 @@
+import http.server as h
+from pathlib import Path
+from html import escape
+base=Path(__file__).resolve().parent/'templates'
+page=(base/'studio.html').read_bytes()
+christmas=(base/'christmas.html').read_bytes()
+director=(base/'director.html').read_bytes()
+from pathlib import Path
+import os,json,re,tempfile,shutil,threading
+work=Path(os.environ.get('NEO_DATA_DIR','/tmp/NeoStudio'))
+for folder in ('Assets','Scenes','Projects','Audio','Exports'):
+ (work/folder).mkdir(exist_ok=True,parents=True)
+lock=threading.Lock()
+pattern=r'/(Assets|Scenes|Projects|Audio|Exports)/([A-Za-z0-9_-]{1,80})\.(png|json|bin|mp4|webm)'
+import secrets,urllib.request,struct,time
+pending={}
+cast=work/'Characters'
+cast.mkdir(exist_ok=True)
+def ready():
+ return sorted((x for x in cast.iterdir() if x.is_dir() and re.fullmatch(r'[a-zA-Z0-9_-]+_[0-9]{13}_[a-f0-9]{8}',x.name) and (x/'Ready.json').exists()),reverse=True,key=lambda x:x.name[-22:])
+def labels(folder):
+ return folder.name[:-23]
+def catalogue():
+ return ('<!doctype html><meta charset=utf-8><title>Neo • Prepared files</title><style>body{background:#151923;color:white;font:16px system-ui;max-width:1080px;margin:5% auto}a{color:#c1fa89;margin:9px}article{display:flex;align-items:center;gap:12px;border-top:1px solid #445;padding:10px}img{object-fit:contain;width:94px;height:125px;background:#262c38}small{color:#bbb}</style><a href="/">Puppet Studio</a><a href="/director">Director</a><a href="'+escape(os.environ.get('PHOTOCRAFT_URL','/'),quote=True)+'" target="_blank" rel="noopener">Open PhotoCraft</a><h1>Prepared characters</h1><p>Download the PSD for Adobe Character Animator or open it in PhotoCraft to adjust the layers. Check joints, facial alignment and triggers before recording.</p>'+(''.join(f'<article><img src="/Characters/{x.name}/Cutout.png"><div><h2>{labels(x)}</h2><small>{time.strftime("%Y-%m-%d %H:%M UTC",time.gmtime(int(x.name[-22:-9])/1000))}</small><a href="/Characters/{x.name}/Puppet.psd" download="{labels(x)}.psd">Download PSD</a><a href="/Characters/{x.name}/Cutout.png" download="{labels(x)}.png">Cutout PNG</a><a href="/Characters/{x.name}/Original.png" download="{labels(x)}-original.png">Original</a></div></article>' for x in ready()) or 'Choose Prepare Character in Puppet Studio.')).encode()
+def complete(job):
+ with lock:
+  item=pending.pop(job,None)
+ if not item:return False
+ folder=item
+ doc=(folder/'Puppet.psd').read_bytes()
+ if not doc.startswith(b'8BPS\x00\x01') or not all(k in doc for k in [b'+Head',b'Body',b'Mouth',b'Right Eye',b'Left Eye',b'Neutral',b'W-Oo',b'+Right Arm',b'+Left Leg']):return False
+ png=(folder/'Cutout.png').read_bytes()
+ if struct.unpack('>II',png[16:24])!=struct.unpack('>II',doc[14:22])[::-1]:return False
+ name=folder.name[:-23]
+ target=work/'Assets'/('Cast_'+folder.name+'.png')
+ os.link(folder/'Cutout.png',target)
+ (folder/'Ready.json').write_text(json.dumps(dict(character=name,asset=target.name)))
+ return True
+
+exports=work/'Exports'
+catalog=work/'.recording-titles.json'
+def titles():
+ return json.loads(catalog.read_bytes()) if catalog.exists() else {}
+def validvideo(name):
+ return isinstance(name,str) and re.fullmatch(r'[A-Za-z0-9_-]{1,80}\.(mp4|webm)',name) and (exports/name).is_file() and not (exports/name).is_symlink()
+def videos():
+ data=titles();out=[]
+ for f in exports.iterdir():
+  if not validvideo(f.name):continue
+  meta=data.get(f.name,{})
+  name=re.sub(r'^\d{13}_[a-z0-9]{1,8}_','',f.stem).replace('_',' ')
+  out.append(dict(file=f.name,name=meta.get('name',name),date=f.stat().st_mtime,size=f.stat().st_size,trash=meta.get('trash',False),ext=f.suffix[1:]))
+ return json.dumps(sorted(out,key=lambda v:-v['date'])).encode()
+def manage(self):
+ try:
+  n=int(self.headers.get('Content-Length','0'))
+  if not 0<n<2048:raise ValueError()
+  o=json.loads(self.rfile.read(n));f=o['file'];action=o['action']
+  if not validvideo(f):raise ValueError()
+  with lock:
+   data=titles();item=data.setdefault(f,{})
+   if action=='rename':
+    name=o['name'].strip()
+    if not name or len(name)>64 or re.search(r'[\\/\x00-\x1f]',name):raise ValueError()
+    item['name']=name
+   elif action in ('trash','restore'):item['trash']=action=='trash'
+   else:raise ValueError()
+   temp=catalog.with_suffix('.tmp');temp.write_text(json.dumps(data));os.replace(temp,catalog)
+  self.send(b'{}')
+ except (KeyError,ValueError,TypeError,AttributeError):self.send_error(400)
+def stream(self,name):
+ if not validvideo(name):return self.send_error(404)
+ f=exports/name;size=f.stat().st_size;start=0;end=size-1;part=self.headers.get('Range')
+ if part:
+  m=re.fullmatch(r'bytes=(\d{0,16})-(\d{0,16})',part)
+  if not m or not any(m.groups()):return self.send_error(416)
+  a,b=m.groups()
+  if not a:start=max(0,size-int(b))
+  else:start=int(a);end=min(end,int(b)) if b else end
+  if start>end:
+   self.send_response(416);self.send_header('Content-Range',f'bytes */{size}');self.end_headers();return
+ self.send_response(206 if part else 200)
+ if part:self.send_header('Content-Range',f'bytes {start}-{end}/{size}')
+ self.send_header('Accept-Ranges','bytes');self.send_header('Content-Type','video/'+f.suffix[1:]);self.send_header('Cross-Origin-Resource-Policy','same-origin')
+ left=end-start+1;self.send_header('Content-Length',str(left));self.end_headers()
+ if self.command=='HEAD':return
+ try:
+  with f.open('rb') as src:
+   src.seek(start)
+   while left:
+    chunk=src.read(min(left,262144))
+    if not chunk:break
+    self.wfile.write(chunk);left-=len(chunk)
+ except (BrokenPipeError,ConnectionResetError):pass
+
+gallery=b'<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Recordings | Neo Director</title>\n<style>*{box-sizing:border-box}body{margin:0;background:#101419;color:#fafbff;font:15px system-ui}header,nav,.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}header{border-bottom:1px solid #343b45;background:#191e26;padding:18px 5%}b{color:#bbf489}strong{font-size:19px;margin-right:auto}button,a,input{color:#ebf1fa;background:#252d38;border:1px solid #35404d;border-radius:8px;font:600 14px system-ui;padding:10px 14px;text-decoration:none;cursor:pointer}a:hover,button:hover,input:focus{border-color:#bbf489}.on,.go{background:#bbf489;color:#12231b}main{margin:32px auto;width:90%;max-width:1460px}h1{font-size:32px;margin:0 0 18px}input{cursor:text;min-width:0;flex:1}#grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(320px,1fr);gap:24px;margin-top:22px}video{width:100%;background:#080a0c;aspect-ratio:16/9;border-radius:14px;display:block}h2{overflow-wrap:anywhere;margin:16px 0 6px}small,p{color:#b2bdcc}small{display:block;margin-top:6px;font-weight:400}#list{max-height:66vh;overflow:auto}#list button{display:block;text-align:left;width:100%;margin-bottom:8px;padding:16px;overflow-wrap:anywhere}#list .active{background:#233628;border-color:#a5db7b}.danger{color:#ffaea8;margin-left:auto}#feedback{color:#ffcb94}dialog{background:#1c222c;color:white;border:1px solid #414b57;border-radius:12px;padding:24px}dialog::backdrop{background:#0009}dialog input{width:100%;margin:15px 0}[hidden]{display:none!important}@media(max-width:820px){#grid{grid-template-columns:1fr}#list{max-height:none}main{margin:14px auto}}</style>\n<header><strong><b>NEO</b> / Recordings</strong><a href="/director">Director</a><a href="/">Puppet Studio</a></header>\n<main><h1>Recordings</h1><nav><button id=all class=on>Videos</button><button id=bin>Trash</button><input type=search id=query placeholder="Search recordings" aria-label="Search recordings"><button id=refresh>Refresh</button></nav><p id=feedback role=status></p>\n<div id=grid><section id=detail hidden><video controls playsinline preload=metadata id=player></video><h2 id=titleText></h2><p id=meta></p><div class=row><a class=go id=download>Download</a><button id=rename>Rename</button><button id=trash class=danger>Move to trash</button></div></section><div id=list></div></div>\n<dialog id=modal><form id=form><strong id=question></strong><input id=newname aria-label="Video name" maxlength=64 required><p id=hint></p><nav><button type=button id=cancel>Cancel</button><button class=go id=ok>Save</button></nav></form></dialog></main>\n<script>\nconst el=id=>document.getElementById(id),vid=el(\'player\'),error=t=>el(\'feedback\').textContent=t\nlet rows=[],trash=false,active=null,action\nconst description=a=>new Date(a.date*1000).toLocaleString(\'en-GB\')+\' \xc2\xb7 \'+(a.size/1e6).toFixed(1)+\' MB \xc2\xb7 \'+a.ext.toUpperCase()\nfunction render(){let visible=rows.filter(a=>a.trash===trash&&a.name.toLowerCase().includes(el(\'query\').value.toLowerCase()))\nif(!visible.includes(active))active=visible[0]\nel(\'detail\').hidden=!active;el(\'all\').classList.toggle(\'on\',!trash);el(\'bin\').classList.toggle(\'on\',trash)\nel(\'list\').replaceChildren()\nif(!active){vid.pause();vid.removeAttribute(\'src\');vid.load();el(\'list\').textContent=el(\'query\').value?\'No matching recordings.\':trash?\'Trash is empty.\':\'No saved videos yet. Use Export video in Director.\';return}\nfor(const a of visible){let b=document.createElement(\'button\'),s=document.createElement(\'small\');b.textContent=a.name;s.textContent=description(a);b.append(s);if(a===active)b.className=\'active\';b.onclick=()=>{active=a;render()};el(\'list\').append(b)}\nlet src=\'/video/\'+active.file\nif(vid.getAttribute(\'src\')!==src)vid.src=src\nel(\'titleText\').textContent=active.name;el(\'meta\').textContent=description(active);el(\'download\').href=src;el(\'download\').download=active.name+\'.\'+active.ext;el(\'rename\').hidden=trash;el(\'trash\').textContent=trash?\'Restore\':\'Move to trash\'}\nasync function load(){try{let r=await fetch(\'/recordings-list\');if(!r.ok)throw Error();rows=await r.json();active=rows.find(a=>a.file===active?.file);error(\'\');render()}catch{error(\'Could not read TrueNAS recordings. Try Refresh.\')}}\nfunction ask(kind){action=kind;let editing=kind===\'rename\';el(\'newname\').disabled=el(\'newname\').hidden=!editing;el(\'newname\').value=active.name;el(\'question\').textContent=editing?\'Rename recording\':(trash?\'Restore \':\'Move to trash \xe2\x80\xa2 \')+active.name+\'?\';el(\'hint\').textContent=editing?\'The original file stays on TrueNAS.\':trash?\'Returns this video to Recordings.\':\'You can restore this recording from Trash.\';el(\'ok\').textContent=editing?\'Save\':trash?\'Restore\':\'Move to trash\';el(\'modal\').showModal()}\nel(\'form\').onsubmit=async e=>{e.preventDefault();let name=el(\'newname\').value.trim();if(!name)return;el(\'ok\').disabled=true;try{let r=await fetch(\'/manage-video\',{method:\'POST\',headers:{\'X-Neo\':\'studio\'},body:JSON.stringify({file:active.file,action,name})});if(!r.ok)throw Error();el(\'modal\').close();await load()}catch{el(\'hint\').textContent=\'Change failed. Check the name and try again.\'}finally{el(\'ok\').disabled=false}}\nel(\'cancel\').onclick=()=>el(\'modal\').close();el(\'rename\').onclick=()=>ask(\'rename\');el(\'trash\').onclick=()=>ask(trash?\'restore\':\'trash\');el(\'refresh\').onclick=load;el(\'query\').oninput=render\nfor(let id of [\'all\',\'bin\'])el(id).onclick=()=>{trash=id===\'bin\';el(\'query\').value=\'\';render()}\nvid.onerror=()=>{if(vid.getAttribute(\'src\'))error(\'Playback unavailable. Download the video to play it locally.\')};load()\n</script>\n'
+class Page(h.BaseHTTPRequestHandler):
+ def log_message(self,*args):pass
+ def send(self,data,mime='application/json'):
+  size=data.stat().st_size if isinstance(data,Path) else len(data)
+  self.send_response(200)
+  self.send_header('Cache-Control','no-store')
+  self.send_header('X-Content-Type-Options','nosniff')
+  self.send_header('Cross-Origin-Resource-Policy','same-origin')
+  self.send_header('Content-Type',mime)
+  self.send_header('Content-Length',str(size))
+  self.end_headers()
+  if isinstance(data,Path):
+   with data.open('rb') as f:shutil.copyfileobj(f,self.wfile)
+  else:self.wfile.write(data)
+ def do_HEAD(self):
+  if self.path.startswith('/video/'):return stream(self,self.path[7:])
+  self.send_error(404)
+ def do_GET(self):
+  path=self.path.split('?')[0].rstrip('/')
+  if path=='/recordings':return self.send(gallery,'text/html; charset=utf-8')
+  if path=='/recordings-list':return self.send(videos())
+  if path.startswith('/video/'):return stream(self,path[7:])
+  if path=='/characters':return self.send(catalogue(),'text/html; charset=utf-8')
+  if path=='/available-cast':
+   seen={}
+   for folder in ready():seen.setdefault(labels(folder),'/Characters/'+folder.name+'/Cutout.png')
+   return self.send(json.dumps(list(seen.items())).encode())
+  if re.fullmatch(r'/Characters/[A-Za-z0-9_-]+/(Cutout.png|Puppet.psd|Original.png|Ready.json)',path):
+   f=work/path[1:]
+   if not f.is_file() or not (f.parent/'Ready.json').exists():return self.send_error(404)
+   return self.send(f,'image/png' if f.suffix=='.png' else 'application/octet-stream')
+  if path=='/library':
+   return self.send(json.dumps([str(f.relative_to(work)) for f in work.glob('*/*') if re.fullmatch(pattern,'/'+str(f.relative_to(work)))]).encode())
+  if re.fullmatch(pattern,path):
+   f=work/path[1:]
+   if not f.is_file():return self.send_error(404)
+   return self.send(f,{'.png':'image/png','.json':'application/json'}.get(f.suffix,'application/octet-stream'))
+  self.send(director if path=='/director' else christmas if path=='/christmas' else page,'text/html; charset=utf-8')
+ def do_POST(self):
+  if self.path=='/finish-character':
+   if not complete(self.headers.get('X-Character-Job','')):return self.send_error(400)
+   return self.send(b'{"ready":true}')
+  if self.path.startswith('/prepare/'):
+   if self.headers.get('X-Neo')!='studio' or self.headers.get('Origin')!='http://'+self.headers.get('Host',''):return self.send_error(403)
+   title=self.path[9:]
+   if not re.fullmatch('[a-zA-Z0-9_-]{1,40}',title):return self.send_error(400)
+   try:
+    n=int(self.headers['Content-Length']);a=int(self.headers['X-Original']);b=int(self.headers['X-Cutout'])
+    if min(a,b,n-a-b)<32 or n>100000000 or shutil.disk_usage(work).free<n+1073741824:return self.send_error(413)
+    job=secrets.token_hex(24)
+    folder=cast/(title+'_'+str(int(time.time()*1000))+'_'+job[:8])
+    folder.mkdir()
+    for size,name,magic in [(a,'Original.png',b'\x89PNG\r\n\x1a\n'),(b,'Cutout.png',b'\x89PNG\r\n\x1a\n'),(n-a-b,'Puppet.psd',b'8BPS')]:
+     blob=self.rfile.read(size)
+     if len(blob)!=size or not blob.startswith(magic):raise ValueError()
+     (folder/name).write_bytes(blob)
+    with lock:pending[job]=folder
+    req=urllib.request.Request(os.environ['N8N_WEBHOOK_URL'],json.dumps(dict(job=job)).encode(),{'Content-Type':'application/json'})
+    try:
+     with urllib.request.urlopen(req,timeout=45) as r:r.read(4096)
+    finally:
+     with lock:pending.pop(job,None)
+    if not (folder/'Ready.json').exists():raise ValueError()
+    return self.send(b'{"ready":true}')
+   except Exception:
+    if 'folder' in locals() and (folder/'Ready.json').exists():return self.send(b'{"ready":true}')
+    if 'folder' in locals() and folder.is_dir():shutil.rmtree(folder,ignore_errors=True)
+    self.send_response(502);self.end_headers();self.wfile.write(b'Check n8n and input PNG / PSD');return
+
+  if self.headers.get('X-Neo')!='studio' or self.headers.get('Origin')!='http://'+self.headers.get('Host',''):return self.send_error(403)
+  if self.path=='/manage-video':return manage(self)
+  if not re.fullmatch(pattern,self.path):return self.send_error(400)
+  f=work/self.path[1:]
+  try:n=int(self.headers.get('Content-Length','0'))
+  except ValueError:return self.send_error(400)
+  limit={'.png':25000000,'.json':5000000,'.bin':250000000}.get(f.suffix,1200000000)
+  if not 0<n<=limit or shutil.disk_usage(work).free<n+1073741824:return self.send_error(413)
+  with lock:
+   if f.exists():return self.send_error(409)
+   with tempfile.NamedTemporaryFile(dir=work,delete=False) as out:
+    tmp=Path(out.name)
+    try:
+     while n:
+      d=self.rfile.read(min(1048576,n))
+      if not d:raise ValueError()
+      n-=len(d);out.write(d)
+     out.flush()
+     if f.suffix=='.json':json.loads(tmp.read_bytes())
+     if f.suffix=='.png' and tmp.open('rb').read(8)!=b'\x89PNG\r\n\x1a\n':raise ValueError()
+     os.replace(tmp,f)
+    except Exception:
+     tmp.unlink(missing_ok=True);return self.send_error(400)
+  self.send(b'{}')
+if __name__ == '__main__':
+ h.ThreadingHTTPServer(('0.0.0.0',int(os.environ.get('PORT','8080'))),Page).serve_forever()

@@ -1,0 +1,422 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Sid Christmas Room | Scene Builder 1.2</title><button id=henter hidden>Sid HD</button><button hidden id=roomOpen>Christmas room</button><style>
+#hd{position:fixed;inset:0;z-index:80;background:#171a21;color:#fafafa;font:14px system-ui;display:flex;flex-direction:column}
+#hd[hidden]{display:none}#hd nav{display:flex;flex-wrap:wrap;align-items:center;gap:9px;padding:12px 18px;background:#1b202a}
+#hd button,#hd a,#hd label{font:600 13px system-ui;padding:10px 13px;color:white;background:#333b4a;border:1px solid transparent;border-radius:8px;cursor:pointer;text-decoration:none}
+#hd .sel,#hd button:hover{background:#baf785;color:#18251b}
+#hdmain{position:relative;flex:1;min-height:0;overflow:hidden;cursor:grab;touch-action:none;background:radial-gradient(ellipse at 50% 43%,#85868a,#404554 60%,#212531)}
+#hdmain img{position:absolute;left:50%;top:50%;height:94%;width:auto;background:none;border-radius:0;transform:translate(-50%,-50%);pointer-events:none}
+#hdmain output{position:absolute;left:16px;top:14px;background:#161922cc;padding:10px;border-radius:6px}
+#hbar{justify-content:center}#hd strong{font-size:18px}#hd b{color:#baf785}
+#hd #hpack{display:none}#hd small{letter-spacing:1px;color:#c4cbd9}
+#hd [hidden]{display:none!important}#hd input{width:auto}#hd input[type=range]{width:94px}#hctrl{justify-content:center}#hd #hstage{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}#hd #hmsg{pointer-events:none}#hd select{background:#303744;color:white;padding:8px;border-radius:7px}#hd #hrecord{color:#ff9589}#hd #hctrl{padding:7px;gap:6px}#hd #hctrl button,#hd #hctrl label{padding:6px 9px}#hd #hctrl input[type=range]{width:70px}#hd #hmsg{font-size:12px}#hd{overflow:auto}#hdmain{min-height:205px}#hd #hdownload{background:#b7f574;color:#171a21}#hd #motionBox{display:flex;align-items:center;gap:6px;white-space:nowrap}#hd #motionNum{color:#b7f574;min-width:36px}</style>
+<div id=hd>
+<nav><strong><b>NEO</b> / Christmas room 1.2</strong><button id=hwatch hidden>Review take</button><a id=hdownload hidden></a><small>LIVE</small><span style="flex:1"></span><label id=hlabel>Load Sid-Scenes.html<input type=file id=hpack accept=".html"></label><button id=hclose>← Studio</button></nav>
+<div id=hdmain><canvas id=hstage width=1920 height=1080 hidden></canvas><output id=hmsg>Open Sid-Scenes.html from Neo Productions / Neo Puppet Studio</output></div>
+<nav id=hctrl hidden><button id=hpause>Pause</button><span id=hwalktools><button id=hflip>Reverse</button> <label><input type=checkbox id=htravel> Cross stage</label> <label><input type=checkbox id=hwalkvoice checked> Sing</label></span>
+<span id=hsingtools><button id=hface>Change angle</button> <label><input type=checkbox id=hportrait> Close-up</label></span> <label>＋ Soundtrack<input hidden id=hfile type=file accept="audio/*,video/mp4"></label> <audio id=hvoc controls style="vertical-align:middle;height:34px;width:255px"></audio> Sensitivity <input type=range id=hsens min=1 max=10 step=.1 value=4>
+<span class=tlmanual>Speed <input id=hpace type=range min=3 max=18 value=10></span>
+<label id=motionBox>Body motion <input type=range id=bodyMotion min=0 max=100 value=45 step=5><output id=motionNum>45%</output></label> <select id=hmood aria-label="Expression"><option>Neutral</option><option>Grin</option><option>Grit</option><option>Surprise</option></select>
+<select aria-label="Scene" id=hscene><option>Club</option><option>Green</option><option>Slate</option><option>Custom</option><option>Cutout</option></select><label>＋ Scene<input hidden type=file accept="image/png,image/jpeg,image/webp" id=hpic></label> <span class=tlmanual>Size <input id=hsize type=range min=35 max=140 value=100> Position <input id=hx type=range min=-1250 max=1250 value=0></span>
+<button id=buildSet>Layers</button><button id=xmas>Christmas room</button>
+<div hidden id=setPanel style="display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px;width:100%;background:#151821;padding:6px">
+<select aria-label="Layer" id=pick></select><label>＋ Asset<input id=asset hidden type=file multiple accept="image/png,image/jpeg,image/webp"></label>
+<label>Scale <input type=range id=ps min=5 max=190></label><label>Rotate <input type=range id=pr min=-180 max=180></label>
+<select id=pfx aria-label="Movement"><option>Still</option><option>Bounce</option><option>Sway</option><option>Drift</option></select>
+<label><input id=pfront type=checkbox> In front of Sid</label><label><input id=psh type=checkbox> Shadow</label>
+<button id=toplayer>Raise</button><button id=cloneLayer>Copy</button><button id=removeLayer>Remove</button>
+<label>Camera <input type=range min=100 max=200 value=100 id=camzoom></label>
+<button id=setSave>Save set</button><label>Open set<input hidden type=file accept=".json" id=setOpen></label>
+</div>
+<button id=hframe>Save frame</button><button id=hrecord>● Record</button></nav>
+<dialog id=hreview style="background:#171a21;color:white;border:0"><video controls playsinline id=hvideo style="display:block;width:75vw;max-height:72vh"></video><span id=hclock></span> <button id=hreviewclose>Close preview</button></dialog>
+<style>
+#hd #strip{display:flex;gap:9px;align-items:center;flex-wrap:wrap;padding:8px 15px;background:#242934}
+#segments{display:flex;min-width:270px;flex:1;gap:3px}
+#hd #strip{position:static;height:auto;background:#242934}#hd #segments button{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:12px;padding:8px 3px;background:#404960}
+#hd #segments .now{background:#c1fa89;color:#121622}
+#hd #scrub{width:100%}#hd.editing .tlmanual{display:none}#hd #tledit{background:#202532;border:1px solid #626a80;color:white;border-radius:14px;max-height:78vh;max-width:88vw}
+#hd #rows>div{display:flex;align-items:center;gap:10px;margin:6px 0}#hd #rows input{width:76px;background:#111620;color:white;padding:8px;border:1px solid #546073;border-radius:6px}#hd #rows select{flex:1}
+#hd #rows button{padding:7px}#hd #tledit::backdrop{background:#0009}#hd #tledit p{color:#bdc6d8}
+</style>
+<section id=strip hidden><button id=texit>← Manual</button><button id=tplay>▶ Play</button><button id=tzero>Start</button><span id=tc></span><div id=segments></div><button id=tedit>Edit shots</button><input id=scrub aria-label="Timeline position" type=range min=0 max=30 step=.01 value=0></section>
+<dialog id=tledit><strong>Scene timeline</strong><p>Choose shots in order and set their lengths in seconds. With a soundtrack, the lengths scale to fill the track.</p><div id=rows></div><button id=tadd>＋ Shot</button> <button id=tdefault>Preset</button> <button id=tcancel>Cancel</button> <button id=tapply class=sel>Save timeline</button><p id=tinfo></p></dialog>
+<nav id=hbar><button class=sel id=ttoggle>Timeline</button><button id=hguitar class=sel>Guitar</button><button id=hwalk class=sel>Walk</button><button id=hsing class=sel>Sing</button><button id=hspin>▶ Turn</button><div id=hviews style="display:flex;flex-wrap:wrap;gap:3px"></div><button id=hzoom>Detail</button><button id=hbg>Backdrop</button><a id=hsave hidden>↓ PNG</a></nav></div>
+<script type="application/json" id="sidAngles">null</script>
+<script>
+(()=>{
+let q=id=>document.getElementById(id),p=q('hd'),main=q('hdmain'),pics=[],idx=0,start=null,timer,detail=false,bg=0,btns=[],db
+const screen=q('hstage'),g=screen.getContext('2d'),song=q('hvoc')
+let wasLive=false,mode='',paused=false,phase=0,last=0,anim=0,mirror=1,ctx,an,buf,band,url,pose=-1,beat=0,mouthTime=0
+function leave(){manual();finish();mode='';cancelAnimationFrame(anim);screen.hidden=true;song.pause();q('hctrl').hidden=true;q('hzoom').hidden=false;q('hspin').hidden=false;q('hsave').hidden=false}
+function beginMotion(m){
+if(pics.length<11){q('hmsg').textContent='Load Sid-Performance.html for movement';return}
+stop();cancelAnimationFrame(anim);mode=m;wasLive=false;paused=false;phase=0;last=0;pose=-1;beat=0
+q('motionBox').hidden=m==='walk';q('hface').hidden=m!=='sing'
+pics.forEach(i=>i.hidden=true);screen.hidden=false;q('hctrl').hidden=false;q('hwalktools').hidden=m!=='walk';q('hsingtools').hidden=m==='walk';q('hzoom').hidden=q('hspin').hidden=q('hsave').hidden=true
+q('hpause').textContent='Pause';q('hmsg').textContent=m==='guitar'?'Guitar':m==='walk'?'Profile walk':'Vocal preview · '+idx*45+'°';anim=requestAnimationFrame(loop)}
+function piece(img,x,y,w,h,px,py,dx,dy,angle,s){
+g.save();g.translate(dx,dy);g.rotate(angle);g.scale(s,s);g.drawImage(img,x,y,w,h,x-px,y-py,w,h);g.restore()}
+function walk(t){
+const pi=Math.PI,s=Math.sin,c=Math.cos,leg=pics[9],a=.475,b=.418
+let hip=832+13*c(2*t),travel=q('htravel').checked?((t/pi*312+2040)%4080-2040):0
+g.translate(960+travel*mirror,0);g.scale(mirror,1)
+function lower(u,far){
+let f=(u/(2*pi))%1,air=f>.5,v=air?(f-.5)*2:f*2
+let x=air?-156+312*v*v*(3-2*v):156-312*v,y=1222-(air?109*s(pi*v):0),dy=y-hip
+let l1=231,l2=180,d=Math.min(l1+l2-.01,Math.hypot(x,dy)),dir=Math.atan2(x,dy)
+let A=dir+Math.acos((l1*l1+d*d-l2*l2)/(2*l1*d)),B=dir-Math.acos((l2*l2+d*d-l1*l1)/(2*l2*d))
+let kx=l1*s(A),ky=hip+l1*c(A)
+g.save();if(far)g.filter='brightness(74%)'
+piece(leg,558,925,525,505,697,950,x,y,air?.23*s(pi*v):0,a)
+piece(leg,570,545,302,428,734,590,kx,ky,-B-.101,a)
+piece(leg,600,20,305,630,758,104,0,hip,-A-.049,a)
+g.restore()}
+function arm(u,far){
+let A=.355*c(u)-.04,B=A+.18+.1*c(u),x=far?32:-23,y=hip-349
+g.save();if(far)g.filter='brightness(76%)'
+piece(leg,65,401,376,1047,226,475,x+151*s(A),y+151*c(A),-B,b)
+piece(leg,65,0,376,555,231,113,x,y,-A,b);g.restore()}
+arm(t+pi,true);lower(t+pi,true);lower(t,false)
+piece(pics[8],0,0,1086,1448,550,1370,0,hip,.012*s(2*t),.578)
+if(q('hwalkvoice').checked){g.save();g.translate(0,hip);g.rotate(.012*s(2*t));g.scale(.578,.578);mouthAt(711,-860,66,64,.05);g.restore()}
+arm(t,false)}
+const boxes=[[90,260,360,150],[608,156,292,348],[160,671,220,235],[578,673,349,230],[80,1124,375,254],[579,1162,344,151]]
+function analyse(now){
+if(!paused&&now-mouthTime>90){mouthTime=now
+if(an&&!song.paused){an.getFloatTimeDomainData(buf);an.getByteFrequencyData(band)
+let rms=0;for(let v of buf)rms+=v*v
+beat=Math.min(1,Math.sqrt(rms/buf.length)*Number(q('hsens').value))
+let ratio=band.slice(50,115).reduce((a,b)=>a+b)/65/(1+band.slice(9,39).reduce((a,b)=>a+b)/30)
+pose=beat<.09?-1:beat<.18?5:ratio>.94?0:ratio<.46?2:beat>.8?1:beat>.48?4:3
+}else if(!song.src){pose=[-1,0,3,1,4,2,5,-1,3,4,1,0,-1,2][Math.floor(phase*1.45)%14]}else pose=-1}
+}
+let energy=0,prevPhase=-1
+const motionSlider=q('bodyMotion')
+function motionSetting(){q('motionNum').textContent=motionSlider.value==='0'?'Off':motionSlider.value+'%'}
+try{const prior=localStorage.getItem('sid.motion');if(prior!==null)motionSlider.value=prior}catch{}
+motionSetting()
+motionSlider.oninput=()=>{motionSetting();try{localStorage.setItem('sid.motion',motionSlider.value)}catch{}}
+function perform(x,y,w,close){
+const rock=mode==='guitar',im=pics[rock?12:idx]
+const gain=Number(motionSlider.value)/50
+const face=()=>mouthAt(x,y,w,68,idx===1?.07:idx===7?-.04:0)
+if(!gain){if(rock)guitar();else g.drawImage(im,0,0);face();return}
+let dt=Math.abs(phase-prevPhase)
+if(dt>0){
+let target=song.src?beat:.52
+energy+= (target-energy)*(1-Math.exp(-Math.min(dt,4)*(target>energy?1.3:.7)))
+prevPhase=phase}
+let sin=Math.sin,t=phase/5,amp=gain*(.72+.37*energy)*(close?.79:1)
+let sway=(.021*sin(t*2.51)+.007*sin(t*1.43+.54))*amp
+let lift=(3.4*sin(t*1.91)+1.9*sin(t*5.02-.45)+2.9*energy)*amp
+let nod=(.031*sin(t*3.1-.51)+.016*sin(t*5.02+.21)+.013*sin(t*1.6))*amp
+let joint=idx===1?515:idx===7?550:537
+// Keep the legs and boots on the stage. Overlap the denim behind the jacket and guitar.
+g.save()
+let legs=new Path2D(rock?'M280 947 L383 935 L436 869 L550 832 L704 821 L1086 1360 L1086 1450 L0 1450 L0 1100 Z':'M355 812 H704 V1000 L866 1450 H218 L355 1000 Z')
+g.clip(legs);g.drawImage(im,0,0);g.restore()
+g.save()
+g.translate(538,839-lift);g.rotate(sway);g.translate(-538,-839)
+let top=rock?'M0 0 H1086 V847 H712 L550 870 L457 1014 L0 1014 Z':'M0 0 H1086 V1030 H693 V845 H373 V1030 H0 Z'
+let head='M245 0 H790 V353 H245 Z'
+g.save();g.clip(new Path2D(top+' '+head),'evenodd')
+if(rock)guitar();else g.drawImage(im,0,0);g.restore()
+// The neck turns within a small area of overlap. The face artwork travels with it.
+g.translate(joint,357-amp*(1.8+1.7*sin(t*5.02)));g.rotate(nod);g.translate(-joint,-357)
+g.drawImage(im,245,0,545,368,245,0,545,368);face();g.restore()}
+
+function sing(){let [x,y,w]=idx===0?[537,296,111]:idx===1?[568,288,78]:[492,296,102]
+let scale=q('hportrait').checked?2.65:1
+g.translate(960,scale===1?0:50);g.scale(scale,scale);g.translate(-543,0)
+perform(x,y,w,scale!==1)}
+function loop(now){
+if(!mode)return
+if(now-last>40||!last){if(!paused)phase+=Math.min(.1,(now-(last||now))/1000)*Number(q('hpace').value)*.5
+last=now;analyse(now);render()}
+anim=requestAnimationFrame(loop)}
+let rec,mix,scene,clipURL,frames=0
+const msg=t=>q('hmsg').textContent=t
+function mouthAt(x,y,w,h,rot=0){
+let e=q('hmood').value,n=pose
+if(n<0)n=({Grin:4,Grit:5,Surprise:2})[e]??-1
+if(n<0)return
+let height=h*[.47,1,.72,.72,.8,.44][n],width=w*[1,.84,.59,1,1.04,1][n]
+g.save();g.translate(x,y+(height-h*.38)*.14);g.rotate(rot)
+g.drawImage(pics[10],...boxes[n],-width/2,-height/2,width,height);g.restore()}
+function guitar(){
+g.drawImage(pics[12],0,0)
+let a=.143*Math.sin(phase*2.65)
+g.save();g.translate(244,588);g.rotate(a);g.translate(-244,-588)
+g.beginPath();g.moveTo(201,561);g.quadraticCurveTo(252,527,292,611);g.lineTo(356,665);g.lineTo(375,692);g.lineTo(419,693);g.lineTo(465,716);g.lineTo(472,726);g.lineTo(489,729);g.lineTo(473,765);g.lineTo(438,791);g.lineTo(408,810);g.lineTo(378,802);g.lineTo(326,749);g.lineTo(288,735);g.lineTo(204,639);g.quadraticCurveTo(177,600,201,561);g.clip();g.drawImage(pics[11],0,0);g.restore()}
+const shotNames=['Walk on','Guitar','Vocal right','Guitar close','Vocal left','Vocal front','Walk off','Neo logo']
+const preset=()=>[[0,4],[1,6],[2,4],[3,5],[4,4],[1,5],[7,2]]
+let cuts=preset(),timeline=false,running=false,at=0,current=-1,draft=[],timerBase=0
+try{let c=JSON.parse(localStorage.getItem('sid.timeline.v1'));if(Array.isArray(c)&&c.length&&c.length<=24&&c.every(r=>Array.isArray(r)&&Number.isInteger(r[0])&&shotNames[r[0]]&&Number.isFinite(r[1])&&r[1]>0))cuts=c}catch{}
+const total=()=>cuts.reduce((s,c)=>s+c[1],0),duration=()=>song.src&&Number.isFinite(song.duration)&&song.duration>0?song.duration:total()
+function drawStrip(){
+let bar=q('segments');bar.replaceChildren();current=-1
+let offset=0
+cuts.forEach(([id,s],i)=>{let b=document.createElement('button'),start=offset*duration()/total();b.textContent=shotNames[id];b.title=shotNames[id]+' · '+start.toFixed(2)+' s';b.style.flex=s+' 1 0';b.onclick=()=>seekTo(start+.001);bar.append(b);offset+=s})
+q('scrub').max=duration()}
+function seekTo(t){if(rec?.state==='recording')return;at=Math.max(0,Math.min(t,duration()));if(song.src&&song.readyState)song.currentTime=at;timerBase=performance.now()-at*1000;current=-1;tickCut()}
+function transport(run){
+running=run;paused=!run;q('tplay').textContent=run?'Ⅱ Pause':'▶ Play'
+if(run){if(at>=duration()-.01)seekTo(0);timerBase=performance.now()-at*1000;if(song.src)song.play().catch(()=>{transport(false);msg('Check soundtrack playback')})}else song.pause()}
+function tickCut(){
+if(!timeline)return
+if(running)at=Math.min(duration(),song.src?song.currentTime:(performance.now()-timerBase)/1000)
+let d=duration(),scale=d/total(),start=0,i=0
+while(i<cuts.length-1&&at>=start+cuts[i][1]*scale){start+=cuts[i][1]*scale;i++}
+let [id,len]=cuts[i],u=Math.max(0,Math.min(1,(at-start)/(len*scale)))
+if(i!==current){current=i;Array.from(q('segments').children).forEach((b,j)=>b.classList.toggle('now',i===j))}
+q('tc').textContent=at.toFixed(1)+' / '+d.toFixed(1)+'s';q('scrub').value=at
+phase=at*5;mode=id===7?'logo':id===0||id===6?'walk':id===1||id===3?'guitar':'sing'
+idx=id===2?1:id===4?7:0;mirror=1
+q('hportrait').checked=[2,3,4,5].includes(id);q('htravel').checked=false
+let x=id===0?-1180*(1-u):id===6?1180*u:id===2?-175:id===4?175:0
+q('hx').value=x
+q('hsize').value=id===3?68+6*u:id===2||id===4||id===5?94+7*u:96
+if(mode==='walk')phase=x/(.634*.96)*Math.PI/312+8*Math.PI
+if(at>=d&&running){running=false;paused=true;q('tplay').textContent='▶ Play';finish()}
+}
+function manual(){
+if(!timeline)return
+timeline=false;running=false;finish();song.pause();q('strip').hidden=true;q('hbar').hidden=false
+for(let k of ['hpause','hsingtools','hwalktools'])q(k).hidden=false
+q('hx').value=0;q('hsize').value=100;q('hportrait').checked=false;q('htravel').checked=false
+q('hd').classList.remove('editing')}
+q('ttoggle').onclick=()=>{
+if(pics.length<15)return msg('Load Sid-Scenes.html first')
+if(rec?.state==='recording')return
+idx=0;beginMotion('guitar');timeline=true;q('hd').classList.add('editing');q('strip').hidden=false;q('hbar').hidden=true
+for(let k of ['hpause','hsingtools','hwalktools'])q(k).hidden=true
+drawStrip();transport(false);seekTo(0);msg('Timeline · Record starts from the beginning')}
+q('texit').onclick=()=>{manual();q('hguitar').click()}
+q('tzero').onclick=()=>seekTo(0)
+q('tplay').onclick=()=>{if(rec?.state!=='recording')transport(!running)}
+q('scrub').oninput=e=>seekTo(+e.target.value)
+function rows(){
+let r=q('rows');r.replaceChildren()
+draft.forEach((c,i)=>{let row=document.createElement('div'),s=document.createElement('select'),n=document.createElement('input');s.setAttribute('aria-label','Shot '+(i+1));shotNames.forEach((name,j)=>s.add(new Option(name,j)));s.value=c[0];s.onchange=()=>c[0]=+s.value
+n.type='number';n.step=.1;n.min=.1;n.max=3600;n.value=c[1];n.setAttribute('aria-label','Seconds '+(i+1));n.oninput=()=>c[1]=+n.value
+row.append(s,n,'s')
+for(let [label,k] of [['↑',-1],['↓',1],['Remove',0]]){let b=document.createElement('button');b.textContent=label;b.disabled=k===0?draft.length===1:!draft[i+k];b.onclick=()=>{let item=draft.splice(i,1)[0];if(k)draft.splice(i+k,0,item);rows()};row.append(b)}
+r.append(row)})}
+q('tedit').onclick=()=>{if(rec?.state==='recording')return;transport(false);draft=cuts.map(([i,t])=>[i,+(t*duration()/total()).toFixed(2)||.1]);rows();q('tinfo').textContent='Saved in this browser. Reload audio and custom scenes separately.';q('tledit').showModal()}
+q('tadd').onclick=()=>{if(draft.length<24){draft.push([1,4]);rows()}}
+q('tdefault').onclick=()=>{draft=preset();rows()}
+q('tcancel').onclick=()=>q('tledit').close()
+q('tapply').onclick=()=>{if(draft.some(c=>!(c[1]>=.1&&c[1]<=3600)))return q('tinfo').textContent='Use 0.1 to 3600 seconds per shot.'
+cuts=draft;try{localStorage.setItem('sid.timeline.v1',JSON.stringify(cuts))}catch{msg('Timeline active for this session only')};drawStrip();seekTo(0);q('tledit').close()}
+function logo(){
+let im=pics[14],r=900/Math.max(im.naturalWidth,im.naturalHeight),w=im.naturalWidth*r,h=im.naturalHeight*r
+g.fillStyle='#08090d';g.fillRect(0,0,1920,1080);g.drawImage(im,(1920-w)/2,(1080-h)/2,w,h)}
+song.addEventListener('loadedmetadata',()=>{if(timeline){transport(false);drawStrip();seekTo(0)}})
+song.addEventListener('pause',()=>{if(timeline){running=false;paused=true;q('tplay').textContent='▶ Play'}})
+song.addEventListener('seeked',()=>{if(timeline){at=song.currentTime;tickCut()}})
+
+let items=[],selected=-1,dySid=0,dragSet=null,roomCache
+const panel=q('setPanel'),pick=q('pick'),sel=()=>items[selected]
+function refreshSet(i=selected){
+ selected=i;pick.replaceChildren(new Option('Sid','-1'),...items.map((it,j)=>new Option(it.name,j)))
+ pick.value=i;let a=sel()
+ for(let k of ['pr','pfx','pfront','psh','toplayer','cloneLayer','removeLayer'])q(k).disabled=!a
+ q('ps').min=a?5:35;q('ps').max=a?190:140;q('ps').value=a?a.size:q('hsize').value
+ q('pr').value=a?.rot||0;q('pfx').value=a?.fx||'Still';q('pfront').checked=!!a?.front;q('psh').checked=!!a?.shadow
+}
+function editSet(on){panel.hidden=!on;refreshSet();main.style.cursor=on?'move':''}
+q('buildSet').onclick=()=>editSet(panel.hidden)
+pick.onchange=()=>refreshSet(+pick.value)
+q('ps').oninput=e=>{if(sel())sel().size=+e.target.value;else q('hsize').value=e.target.value}
+for(let [k,key] of Object.entries({pr:'rot',pfx:'fx',pfront:'front',psh:'shadow'}))q(k).oninput=e=>{if(sel())sel()[key]=k==='pr'?+e.target.value:k==='pfx'?e.target.value:e.target.checked}
+q('toplayer').onclick=()=>{items.push(...items.splice(selected,1));refreshSet(items.length-1)}
+q('cloneLayer').onclick=()=>{items.push({...sel(),x:sel().x+65});refreshSet(items.length-1)}
+q('removeLayer').onclick=()=>{items.splice(selected,1);refreshSet(-1)}
+function prop(name,im,x,y,size,front=false,fx='Still',tile=-1){return {name,im,x,y,size,front,fx,tile,rot:0,shadow:true}}
+function boxOf(a){
+ let im=a.im,t=a.tile,w=im.naturalWidth/(t<0?1:2),h=im.naturalHeight/(t<0?1:2),f=a.size*10/Math.max(w,h)
+ return [t<0?0:t%2*w,t<0?0:Math.floor(t/2)*h,w,h,w*f,h*f]
+}
+function paintSet(front){
+ for(let a of items)if(a.front===front){
+ let [u,v,w,h,W,H]=boxOf(a),s=Math.sin(phase*1.35+items.indexOf(a))
+ g.save();g.translate(a.x,a.y)
+ if(a.shadow){g.save();g.translate(0,H*.42);g.scale(W*.5,H*.07);let grad=g.createRadialGradient(0,0,0,0,0,1);grad.addColorStop(0,'#180e08aa');grad.addColorStop(1,'#180e0800');g.fillStyle=grad;g.fillRect(-1,-1,2,2);g.restore()}
+ if(a.fx==='Bounce')g.translate(0,-H*.045*Math.abs(s))
+ if(a.fx==='Drift')g.translate(W*.18*s,H*.08*Math.cos(phase))
+ g.rotate(a.rot*Math.PI/180+(a.fx==='Sway'?.075*s:0))
+ g.drawImage(a.im,u,v,w,h,-W/2,-H/2,W,H);g.restore()
+ }}
+function coord(e){let b=screen.getBoundingClientRect(),r=Math.min(b.width/1920,b.height/1080)*q('camzoom').value/100;return [960+(e.clientX-b.left-b.width/2)/r,540+(e.clientY-b.top-b.height/2)/r]}
+main.addEventListener('pointerdown',e=>{
+ if(!mode||panel.hidden)return
+ let [x,y]=coord(e),hits=items.filter(a=>{let b=boxOf(a);return Math.abs(x-a.x)<b[4]/2&&Math.abs(y-a.y)<b[5]/2})
+ let hit=hits.includes(sel())?sel():hits.filter(a=>a.front).pop()||hits.pop()
+ if(selected===-1&&Math.abs(x-960-Number(q('hx').value))<145&&!hit?.front)hit=null
+ refreshSet(hit?items.indexOf(hit):-1)
+ dragSet=[x-(hit?hit.x:960+Number(q('hx').value)),y-(hit?hit.y:dySid)]
+ main.setPointerCapture(e.pointerId)
+})
+main.style.touchAction='none'
+main.addEventListener('pointermove',e=>{if(!dragSet)return;let [x,y]=coord(e);x-=dragSet[0];y-=dragSet[1];if(sel())Object.assign(sel(),{x,y});else{q('hx').value=x-960;dySid=y}})
+main.addEventListener('lostpointercapture',()=>dragSet=null)
+const readSet=f=>new Promise((ok,no)=>{let r=new FileReader;r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(f)})
+async function decodeSet(src){if(!/^data:image\/(jpeg|png|webp);base64,/.test(src))throw Error();let im=new Image;im.src=src;await im.decode();return im}
+q('asset').onchange=async e=>{try{for(let f of e.target.files){items.push(prop(f.name,await decodeSet(await readSet(f)),960,550,36,true));refreshSet(items.length-1)}}catch{msg('Use PNG, JPEG or WebP')}e.target.value=''}
+q('xmas').onclick=()=>{
+ if(!pics[16])return msg('Load Sid-Scenes.html first')
+ if(items.length&&!confirm('Replace current layers with Christmas room? Save set first to keep them.'))return
+ scene=pics[15];q('hscene').value='Custom';q('hsize').value=88;q('hx').value=0;dySid=0;q('camzoom').value=100;q('hportrait').checked=false
+ let sheet=pics[16];items=[prop('Beaver',sheet,660,720,34,false,'Sway',0),prop('Television',sheet,1450,665,47,false,'Still',1),prop('Coffee table',sheet,340,840,59,true,'Still',2),prop('Final demand',sheet,1270,920,34,true,'Still',3)]
+ selected=-1;editSet(true);msg('Drag Sid or a prop • Save set to reuse')
+}
+q('setSave').onclick=async()=>{
+ let sources=[],put=im=>{if(!sources.includes(im.src))sources.push(im.src);return sources.indexOf(im.src)}
+ let obj={version:1,bg:q('hscene').value,photo:scene?put(scene):-1,dySid,x:q('hx').value,size:q('hsize').value,zoom:q('camzoom').value,items:items.map(({im,...a})=>({...a,src:put(im)})),sources}
+ let a=document.createElement('a');a.download='Sid-set.json';a.href=URL.createObjectURL(new Blob([JSON.stringify(obj)],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+q('setOpen').onchange=async e=>{try{
+ let o=JSON.parse(await e.target.files[0].text());if(o.version!==1)throw Error()
+ let ims=await Promise.all(o.sources.map(decodeSet)),next=o.items.map(a=>{if(!ims[a.src]||![a.x,a.y,a.size,a.rot,a.tile].every(Number.isFinite)||a.size<5||a.size>190||![-1,0,1,2,3].includes(a.tile))throw Error();return {...a,im:ims[a.src]}})
+ if(!isFinite(o.dySid)||o.bg==='Custom'&&!ims[o.photo])throw Error()
+ items=next;scene=ims[o.photo];q('hscene').value=o.bg;dySid=Number(o.dySid);q('hx').value=o.x;q('hsize').value=o.size;q('camzoom').value=o.zoom;selected=-1;editSet(true)
+ }catch{msg('Choose a valid Sid set file')}e.target.value=''}
+
+function render(){tickCut();if(mode==="logo"){logo();return}
+g.save();g.clearRect(0,0,1920,1080)
+let cz=q('camzoom').value/100;g.translate(960,540);g.scale(cz,cz);g.translate(-960,-540);let bg=q('hscene').value,img=bg==='Custom'?scene:bg==='Club'?pics[13]:null
+if(img){let w=img.naturalWidth,h=img.naturalHeight,r=Math.max(1920/w,1080/h);g.drawImage(img,(1920-w*r)/2,(1080-h*r)/2,w*r,h*r)}
+else if(bg!=='Cutout'||rec?.state==='recording'){g.fillStyle=bg==='Green'?'#00b140':'#202838';g.fillRect(0,0,1920,1080)}
+paintSet(false);g.save();g.translate(0,dySid);let k=Number(q('hsize').value)/100*.634,off=+q('hx').value
+let close=mode!=='walk'&&q('hportrait').checked
+g.translate(960+off,close?26:982);g.scale(k,k);g.translate(-960,close?0:-1448)
+if(img&&!close){g.save();g.translate(960+(mode==='walk'&&q('htravel').checked?((phase/Math.PI*312+2040)%4080-2040)*mirror:0),1444);g.scale(1,.094);let shadow=g.createRadialGradient(0,0,0,0,0,555);shadow.addColorStop(0,'#180b04aa');shadow.addColorStop(1,'#180b0400');g.fillStyle=shadow;g.fillRect(-555,-555,1110,1110);g.restore()}
+if(mode==='walk')walk(phase);else sing()
+g.restore();paintSet(true);g.restore();frames++}
+q('hguitar').onclick=()=>{if(pics.length<14)return msg('Load Sid-Scenes.html to play guitar');idx=0;q('hportrait').checked=false;beginMotion('guitar')}
+q('hpic').onchange=async e=>{let f=e.target.files[0];if(!f)return;let im=new Image();im.src=await readSet(f);try{await im.decode();scene=im;q('hscene').value='Custom'}catch{msg('Choose a PNG or JPEG background')}}
+q('hscene').onchange=()=>{if(q('hscene').value==='Custom'&&!scene)q('hpic').click()}
+function finish(){if(rec&&rec.state==='recording')rec.stop()}
+song.addEventListener('ended',finish)
+q('hrecord').onclick=async()=>{
+if(rec?.state==='recording'){finish();return}
+if(!window.MediaRecorder||!screen.captureStream)return msg('Recording unavailable in this browser')
+let stream=screen.captureStream(24),chunks=[],has=!!song.src
+try{
+if(timeline){transport(false);seekTo(0)}if(has){await ctx.resume();song.pause();song.currentTime=0;if(!mix){mix=ctx.createMediaStreamDestination();an.connect(mix)}stream.addTrack(mix.stream.getAudioTracks()[0].clone())}
+let mime=[has?'video/mp4;codecs=avc1.420028,mp4a.40.2':'video/mp4;codecs=avc1.420028','video/mp4','video/webm;codecs=vp8,opus','video/webm'].find(m=>MediaRecorder.isTypeSupported(m));if(!mime)throw Error('No supported video encoder')
+let r=rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:9500000,audioBitsPerSecond:192000})
+r.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)}
+r.onerror=e=>msg(e.error.message)
+r.onstop=()=>{if(timeline)transport(false);
+stream.getTracks().forEach(t=>t.stop());q('hrecord').textContent='● Record';song.pause();q('hfile').disabled=false
+if(!chunks.length)return msg('No frames recorded')
+let a=q('hdownload'),blob=new Blob(chunks,{type:chunks[0].type}),ext=blob.type.includes('mp4')?'mp4':'webm'
+if(clipURL)URL.revokeObjectURL(clipURL);clipURL=URL.createObjectURL(blob);a.href=clipURL;a.download='Sid-Timeline.'+ext;fetch('/Exports/'+Date.now()+'_manual_Sid-Take.'+ext,{method:'POST',headers:{'X-Neo':'studio'},body:blob}).then(r=>msg(r.ok?'Saved in Recordings':'Save failed • download your take')).catch(()=>msg('Save failed • download your take'));a.textContent='↓ Save '+ext.toUpperCase();a.hidden=false
+q('hwatch').hidden=false;q('hvideo').src=clipURL;msg('Take ready · '+(blob.size/1e6).toFixed(1)+' MB')}
+phase=0;paused=false;q('hpause').textContent='Pause';q('hrecord').textContent='■ Finish';q('hfile').disabled=true;frames=0
+r.start(1000);if(timeline){running=true;timerBase=performance.now();at=0;}render();if(has)await song.play()
+msg('Recording · keep this tab visible')
+}catch(e){finish();stream.getTracks().forEach(t=>t.stop());q('hfile').disabled=false;q('hrecord').textContent='● Record';msg(e.message)}}
+q('hwatch').onclick=()=>{song.pause();q('hreview').showModal();q('hvideo').play()}
+q('hreview').onclose=()=>q('hvideo').pause()
+q('hreviewclose').onclick=()=>q('hreview').close()
+q('hvideo').ontimeupdate=()=>{let v=q('hvideo');q('hclock').textContent=v.currentTime.toFixed(1)+' s · '+v.videoWidth+' × '+v.videoHeight+(v.webkitAudioDecodedByteCount?' · Audio decoded':'')}
+
+q('hwalk').onclick=()=>{mirror=idx>4?-1:1;beginMotion('walk')}
+q('hflip').onclick=()=>mirror*=-1
+q('hsing').onclick=()=>{if(![0,1,7].includes(idx))idx=0;beginMotion('sing')}
+q('hface').onclick=()=>{idx=idx===0?1:idx===1?7:0;q('hmsg').textContent='Vocal preview · '+idx*45+'°'}
+q('hpause').onclick=()=>{paused=!paused;if(paused){wasLive=!song.paused;song.pause()}else if(wasLive)song.play();q('hpause').textContent=paused?'Resume':'Pause'}
+q('hframe').onclick=()=>screen.toBlob(blob=>{let a=document.createElement('a');a.download='Sid-'+mode+'.png';a.href=URL.createObjectURL(blob);a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)})
+q('hfile').onchange=e=>{let f=e.target.files[0];if(!f)return
+if(!ctx){ctx=new AudioContext();an=ctx.createAnalyser();an.fftSize=2048;an.smoothingTimeConstant=.42;ctx.createMediaElementSource(song).connect(an);an.connect(ctx.destination);buf=new Float32Array(2048);band=new Uint8Array(1024)}
+ctx.resume();song.pause();if(url)URL.revokeObjectURL(url);song.src=url=URL.createObjectURL(f);song.load()}
+song.onplay=()=>{if(timeline){running=true;q('tplay').textContent='Ⅱ Pause'}ctx.resume();paused=false;q('hpause').textContent='Pause'}
+song.onloadedmetadata=()=>q('hmsg').textContent='Audio loaded · '+song.duration.toFixed(1)+' s'
+song.onerror=()=>q('hmsg').textContent='Unable to read audio'
+
+function stop(){clearInterval(timer);timer=null;q('hspin').textContent='▶ Turn'}
+function show(i){if(!pics.length)return;leave();idx=(i%8+8)%8;pics.forEach((im,j)=>{im.hidden=idx!==j;im.style.height=detail?'215%':'94%';im.style.top=detail?'87%':'50%';if(j<8)btns[j].classList.toggle('sel',j===idx)})
+q('hmsg').textContent=['Front','Front right','Right','Rear right','Back','Rear left','Left','Front left'][idx]+'  ·  '+idx*45+'°'
+let a=q('hsave');a.hidden=false;a.href=pics[idx].src;a.download='Sid-'+idx*45+'.png'}
+for(let i=0;i<8;i++){let b=document.createElement('button');b.textContent=i*45+'°';b.onclick=()=>{stop();show(i)};btns.push(b);q('hviews').append(b)}
+async function load(a,save){
+if(!Array.isArray(a)||![8,11,14,15,17].includes(a.length)||!a.every(s=>typeof s==='string'&&s.startsWith('data:image/png;base64,')))throw Error()
+let imgs=a.map(s=>{let im=new Image();im.src=s;im.alt='Sid';return im});await Promise.all(imgs.map(im=>im.decode()))
+pics.forEach(im=>im.remove());pics=imgs;for(let im of pics)main.prepend(im);show(0)
+if(save&&db)db.transaction('angles','readwrite').objectStore('angles').put(a,'sid')}
+let data=JSON.parse(q('sidAngles').textContent)
+if(data){load(data,false);p.hidden=false;q('hclose').hidden=q('hlabel').hidden=true}
+else{let r=indexedDB.open('NeoSidHD',1);r.onupgradeneeded=()=>r.result.createObjectStore('angles');r.onsuccess=()=>{db=r.result;let get=db.transaction('angles').objectStore('angles').get('sid');get.onsuccess=()=>{if(get.result)load(get.result,false).then(openChristmas);else openChristmas()}};q('henter').onclick=()=>{document.querySelector('audio')?.pause();p.hidden=false}}
+let pendingRoom=false
+function openChristmas(){p.hidden=false;if(!pics[16]){pendingRoom=true;msg('Load Sid-Scenes.html to open the Christmas room');return}pendingRoom=false;idx=0;beginMotion('sing');q('xmas').click()}
+q('roomOpen').onclick=openChristmas
+q('hpack').onchange=async e=>{try{let txt=await e.target.files[0].text();let json=txt.split('id="sidAngles">')[1].split('</'+'script>')[0];await load(JSON.parse(json),true);if(pendingRoom)openChristmas()}catch{q('hmsg').textContent='Choose the original Sid-Scenes.html file'}}
+q('hclose').onclick=()=>location.assign('/')
+q('hspin').onclick=()=>{if(timer)return stop();if(!pics.length)return;q('hspin').textContent='Ⅱ Pause';timer=setInterval(()=>show(idx+1),550)}
+q('hzoom').onclick=()=>{detail=!detail;q('hzoom').textContent=detail?'Full body':'Detail';show(idx)}
+q('hbg').onclick=()=>main.style.background=['','#e0dacf','#121416','#599e76'][++bg%4]
+main.onpointerdown=e=>{if(mode)return;stop();start=[e.clientX,idx];main.setPointerCapture(e.pointerId)}
+main.onpointermove=e=>{if(start)show(start[1]+Math.round((e.clientX-start[0])/65))}
+main.onlostpointercapture=()=>start=null
+window.addEventListener('keydown',e=>{if(!timeline&&!p.hidden&&['ArrowLeft','ArrowRight'].includes(e.key)){stop();show(idx+(e.key==='ArrowLeft'?-1:1));e.preventDefault()}})
+})()
+</script>
+
+<style>header{flex-wrap:wrap;gap:7px;padding:10px 15px}header a,.neoMore summary,.movies{display:inline-block;background:#273548;border:1px solid #516175;padding:9px 12px;font:600 13px system-ui;text-decoration:none;color:#eee;border-radius:8px;cursor:pointer}header button,header .btn{padding:9px 10px}header .primary{background:#334155;color:white}header #prepOne{color:#172516;background:#c1fa89}.neoMore{position:relative}.neoMore div{position:absolute;z-index:60;right:0;display:grid;gap:6px;width:190px;background:#151a22;padding:10px;border-radius:10px}.neoMore:not([open]) div{display:none}
+#hd .movies,.movies{color:#c1fa89;border:1px solid #698b54;background:#243526}
+#hd #rail,#hd .tools{display:flex;align-items:center;gap:7px;flex-wrap:wrap;justify-content:center}
+#hd #rail{background:#161c26;border-top:1px solid #374253;padding:6px}#hd #rail button{background:transparent;color:#b8c5d5}#hd #rail button[aria-pressed=true]{background:#354252;color:#c1fa89}
+#hd #panes{background:#202832;padding:12px;max-height:26vh;overflow:auto}#hd #panes input:not([type=range],[type=checkbox]){background:#121823;color:white;padding:7px;border:1px solid #465367;border-radius:6px;max-width:150px}
+#hd #panes #actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}#hd #panes #actions button{background-position:left center;background-size:contain;background-repeat:no-repeat;padding-left:48px;height:46px}
+#hd #desk .transport{width:100%}#hd #desk #clockline{flex:1;min-width:130px}#hd #desk #exportFilm{background:#c1fa89;color:#152319;padding:10px 15px}#hd #desk #exportFilm:disabled{opacity:.5}#hd #desk{justify-content:center}#hd #dropScene,#hd #removeLayer{color:#ffb4ad;background:#473338}#hd #panes #setPanel{width:auto!important;flex:1}#hd #notice:empty{display:none}#hd #panes input[type=range]{accent-color:#baf785}
+</style><script>(()=>{
+const by=id=>document.getElementById(id),header=by('hd').querySelector('nav'),desk=by('desk')
+let link=document.createElement('a');link.href='/recordings';link.textContent='Recordings';link.target='_blank';link.rel='noopener';link.className='movies'
+header.insertBefore(link,by('hclose'))
+const home=document.querySelector('body>header')
+if(home){
+ let tools=document.createElement('details');tools.className='neoMore';tools.innerHTML='<summary>More tools ▾</summary><div></div>'
+ let more=tools.lastChild
+ for(let n of [by('henter'),by('roomOpen'),home.querySelector('a[href="/christmas"]'),by('denter')])if(n)more.append(n)
+ let a=home.querySelector('a[href="/director"]');if(a)a.textContent='Open Director'
+ home.querySelector('small')?.remove()
+ home.append(link.cloneNode(true),tools)
+ document.addEventListener('click',e=>{if(!tools.contains(e.target)||e.target.closest('button,a'))tools.open=false})
+}
+if(!desk)return
+header.querySelector('strong').innerHTML='<b>NEO</b> / Director'
+const bar=by('hctrl'),rail=document.createElement('div'),panes=document.createElement('div')
+bar.before(rail,panes);rail.id='rail';panes.id='panes';bar.style.display='none'
+function row(parent,ids,cls=''){let d=document.createElement('div');d.className='tools '+cls;parent.append(d)
+for(let key of ids.split(' ')){let el=key[0]==='@'?by(key.slice(1)).parentElement:by(key);d.append(el)}return d}
+let pages=[]
+function select(i){pages.forEach(([b,d],j)=>{b.setAttribute('aria-pressed',i===j);d.hidden=i!==j})}
+function tab(label,ids){let b=document.createElement('button');b.textContent=label;let i=pages.length;b.onclick=()=>select(i);rail.append(b);let d=row(panes,ids);pages.push([b,d]);return d}
+let shot=tab('Scenes','scenes sceneName @lengthS newScene duplicate earlier later dropScene hscene @hpic xmas')
+tab('Character','sidMode hsingtools hwalktools hmood motionBox @hsize @hpace @posesFile')
+let props=tab('Layers','buildSet setPanel')
+let lib=tab('Assets','libraryButton actions')
+let music=tab('Audio','@hfile hvoc hsens')
+let sens=document.createElement('label');sens.textContent='Sensitivity ';sens.append(by('hsens'));music.append(sens)
+tab('Camera & keys','@camzoom @panX @panY putKey keys dropKey hframe')
+let proj=tab('Projects','projectName saveProject projects openProject setSave @setOpen')
+for(let a of desk.querySelectorAll('a'))lib.append(a)
+let play=row(desk,'rewind filmPlay clockline timeFilm exportFilm','transport')
+desk.prepend(play);desk.append(by('notice'));by('trackrow').hidden=true
+by('actions').hidden=false;by('libraryButton').hidden=true
+let plus=by('asset').parentElement.cloneNode(true);plus.querySelector('input').remove();plus.tabIndex=0;plus.textContent='＋ Import asset';plus.onclick=()=>by('asset').click();lib.prepend(plus)
+by('hpic').parentElement.firstChild.textContent='Import background'
+by('hfile').parentElement.firstChild.textContent='Add soundtrack'
+by('newScene').textContent='New scene';by('earlier').textContent='Move earlier';by('later').textContent='Move later';by('openProject').textContent='Open version'
+by('exportFilm').textContent='Export video · 1080p';by('hframe').textContent='Download still'
+by('setSave').textContent='Download set';by('setOpen').parentElement.firstChild.textContent='Import set'
+by('hscene').setAttribute('aria-label','Background')
+by('hscene').before('Background ')
+by('sidMode').before('Sid pose ')
+by('buildSet').textContent='Edit layers'
+function sync(){by('buildSet').textContent=by('setPanel').hidden?'Enable editing':'Lock layers';rail.hidden=panes.hidden=desk.hidden;by('exportFilm').textContent=by('hrecord').textContent.includes('Finish')?'Stop export':'Export video · 1080p';by('exportFilm').disabled=by('filmPlay').textContent.includes('Pause')&&!by('hrecord').textContent.includes('Finish')}
+let changes=new MutationObserver(sync);for(let id of ['desk','setPanel','hrecord','filmPlay'])changes.observe(by(id),{attributes:true,attributeFilter:['hidden'],childList:true})
+select(0);sync()
+})()
+</script></html>

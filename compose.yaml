@@ -1,0 +1,10 @@
+services:
+  studio:
+    build: .
+    ports:
+      - "127.0.0.1:31048:8080"
+    env_file: .env
+    volumes:
+      - neo_test:/tmp
+volumes:
+  neo_test:
