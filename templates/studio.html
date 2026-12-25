@@ -70,6 +70,8 @@ for(let y=0;y<H;y++) for(let side=0;side<2;side++){
  if(raw[(y*W+x)*4+3]<50){if(!start)start=j}
  else if(start){if(j-start>w*.012&&j>w*C[1]*.75){edges[2*y+side]=(j+start)/2;break}start=0}
  }}
+// Reject isolated scanline gap detections that create long sleeve streaks.
+const stableEdges=edges.slice();for(let y=3;y<H-3;y++)for(let side=0;side<2;side++){let v=[];for(let k=-3;k<=3;k++){let e=edges[2*(y+k)+side];if(e>0)v.push(e)}stableEdges[2*y+side]=v.length>=4?v.sort((a,b)=>a-b)[Math.floor(v.length/2)]:0}edges=stableEdges;
 for(let i=0;i<ids.length;i++){if(!raw[4*i+3])continue;let x=i%W,y=Math.floor(i/W),side=x<l+w/2?0:1,edge=edges[2*y+side],id=edge?(Math.abs(x-l-w/2)>edge?2+side:((y-t)/h>=C[2]?4+side:1)):part((x-l)/w,(y-t)/h,C),b=bounds[id];ids[i]=id;b[0]=Math.min(x,b[0]);b[1]=Math.min(y,b[1]);b[2]=Math.max(x,b[2]);b[3]=Math.max(y,b[3])}
 // Preserve overlapping source artwork around shoulder and hip pivots.
 const overlapRadius=Math.max(6,Math.round(w*.045));
