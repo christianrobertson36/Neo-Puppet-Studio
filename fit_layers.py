@@ -134,8 +134,6 @@ def experimental_fit(master, artwork, profile="standard"):
                 image=fitted
             else:
                 image=image.resize((w,h),Image.Resampling.LANCZOS)
-            if key(target["name"])=="neutral" and cid==-1:
-                image=Image.new("L",(w,h),0)
             channel=b"\0\0"+image.tobytes()
             struct.pack_into(">I",record,offset,len(channel));pixels.append(channel)
         records.append(record)
@@ -152,26 +150,6 @@ def experimental_fit(master, artwork, profile="standard"):
         raise ValueError("Unsupported composite format")
     preview=b"\0\0"+b"".join(Image.frombytes("L",(source_w,source_h),composite[2+i*size:2+(i+1)*size]).resize((width,height),Image.Resampling.LANCZOS).tobytes() for i in range(channels))
     return prefix+struct.pack(">I",len(outer))+outer+preview
-
-def preview(artwork):
-    header,_,_,records,_,_=parse(artwork)
-    h,w=struct.unpack(">II",header[14:22])
-    canvas=Image.new("RGBA",(w,h))
-    for rec in records:
-        t,l,b,r=rec["bounds"]
-        if b<=t or r<=l: continue
-        if rec["record"][16+2+6*len(rec["channels"])+10]&2: continue
-        planes=[]
-        for cid in (0,1,2,-1):
-            raw=rec["pixels"].get(cid)
-            if not raw or raw[:2]!=b"\0\0" or len(raw)!=2+(r-l)*(b-t):
-                raise ValueError("Preview requires raw RGBA layers")
-            planes.append(Image.frombytes("L",(r-l,b-t),raw[2:]))
-        canvas.alpha_composite(Image.merge("RGBA",planes),(l,t))
-    out=io.BytesIO()
-    canvas.save(out,format="PNG")
-    return out.getvalue()
-
 
 def baseline_fit(master, artwork, proportional=False, anchored=False):
     mh,prefix,count,targets,tail,_=parse(master)
@@ -248,8 +226,6 @@ def baseline_fit(master, artwork, proportional=False, anchored=False):
                 image=fitted
             else:
                 image=image.resize((w,h),Image.Resampling.LANCZOS)
-            if key(target["name"])=="neutral" and cid==-1:
-                image=Image.new("L",(w,h),0)
             channel=b"\0\0"+image.tobytes()
             struct.pack_into(">I",record,offset,len(channel));pixels.append(channel)
         records.append(record)
@@ -268,7 +244,159 @@ def baseline_fit(master, artwork, proportional=False, anchored=False):
     return prefix+struct.pack(">I",len(outer))+outer+preview
 
 
-def fit(master, artwork, profile="standard"):
-    if profile == "shared":
-        return experimental_fit(master, artwork, profile)
-    return baseline_fit(master, artwork, proportional=profile=="proportional", anchored=profile=="anchored")
+def layer_key(name):
+    return name.lstrip("+").strip().casefold()
+
+def pixel_layers(records):
+    return {layer_key(r["name"]): r for r in records
+            if r["bounds"][2] > r["bounds"][0] and r["bounds"][3] > r["bounds"][1]}
+
+def rgba(rec):
+    t,l,b,r=rec["bounds"]
+    if not 0<(b-t)*(r-l)<=16000000: raise ValueError("Invalid layer size")
+    planes=[]
+    for cid in (0,1,2,-1):
+        raw=rec["pixels"].get(cid)
+        if not raw or raw[:2]!=b"\0\0" or len(raw)!=2+(r-l)*(b-t):
+            raise ValueError("Expected raw RGBA layer: "+rec["name"])
+        planes.append(Image.frombytes("L",(r-l,b-t),raw[2:]))
+    return Image.merge("RGBA",planes)
+
+def set_rgba(rec, image):
+    for cid,plane in zip((0,1,2,-1),image.split()):
+        if cid in rec["pixels"]: rec["pixels"][cid]=b"\0\0"+plane.tobytes()
+
+def rebuild(doc, records, composite=None):
+    header,prefix,count,_,tail,old_composite=parse(doc)
+    encoded=[]; pixels=[]
+    for rec in records:
+        record=bytearray(rec["record"])
+        for cid,offset,_ in rec["channels"]:
+            raw=rec["pixels"][cid]
+            struct.pack_into(">I",record,offset,len(raw))
+            pixels.append(raw)
+        encoded.append(record)
+    layer=struct.pack(">h",count)+b"".join(encoded)+b"".join(pixels)
+    if len(layer)%2: layer+=b"\0"
+    outer=struct.pack(">I",len(layer))+layer+tail
+    return prefix+struct.pack(">I",len(outer))+outer+(old_composite if composite is None else composite)
+
+def neutral_canvas(doc, records=None):
+    header,_,_,original,_,_=parse(doc)
+    h,w=struct.unpack(">II",header[14:22])
+    if not 0<w*h<=16000000: raise ValueError("Canvas too large")
+    records=original if records is None else records
+    keys=pixel_layers(records)
+    canvas=Image.new("RGBA",(w,h))
+    for rec in records:
+        t,l,b,r=rec["bounds"]
+        if b<=t or r<=l: continue
+        name=layer_key(rec["name"])
+        # Production PSDs mark all alternate shapes visible. Show the
+        # resting pose, not a stack of every viseme and blink.
+        if name in ("ah","d","ee","f","l","m","oh","r","s","uh","w-oo"): continue
+        if name.endswith(" blink") and name.replace(" blink"," eyeball") in keys: continue
+        if rec["record"][18+6*len(rec["channels"])+10]&2: continue
+        canvas.alpha_composite(rgba(rec),(l,t))
+    return canvas
+
+def preview(artwork):
+    out=io.BytesIO()
+    neutral_canvas(artwork).save(out,format="PNG")
+    return out.getvalue()
+
+def solid_span(im, y, left=0):
+    box=im.getchannel("A").crop((0,y,im.width,y+1)).point(lambda v:255 if v>=128 else 0).getbbox()
+    return (box[0]+left,box[2]+left) if box else None
+
+def correct_shoulders(source, fitted, report):
+    # Recognize the production split: sleeves start on the same source
+    # row where the torso's silhouette abruptly narrows. Do not alter
+    # the native arm layers or apply this to rounded/overlapping joints.
+    torso=source.get("torso")
+    arms=[source.get(n) for n in ("right arm","left arm")]
+    if not torso or not all(arms): return
+    st,sl,sb,sr=torso["bounds"]
+    cut=arms[0]["bounds"][0]
+    if abs(cut-arms[1]["bounds"][0])>3 or not st+3<cut<sb-3: return
+    src=rgba(torso)
+    before=solid_span(src,cut-st-3,sl); after=solid_span(src,cut-st+3,sl)
+    if not before or not after or after[0]-before[0]<8 or before[1]-after[1]<8: return
+    dst=fitted["torso"]; t,l,b,r=dst["bounds"]; im=rgba(dst); alpha=im.getchannel("A")
+    cap_end=t+round((cut-st)*(b-t)/(sb-st))
+    head=fitted.get("face background")
+    if not head: return
+    ht,hl,hb,hr=head["bounds"]; head_img=rgba(head)
+    head_span=solid_span(head_img,head_img.height-1,hl)
+    if not head_span: return
+    sleeve=[]
+    for name in ("right arm","left arm"):
+        part=fitted[name]; at,al,ab,ar=part["bounds"]; arm_img=rgba(part)
+        first=next(((at+i,span) for i in range(min(40,arm_img.height))
+                    if (span:=solid_span(arm_img,i,al))),None)
+        if not first: return
+        sleeve.append((at,al,arm_img,first))
+    # Constrain only the redundant upper torso cap to the silhouette
+    # between the neck edge and the unchanged sleeve outer edges.
+    removed=0
+    # Continue to the point where both sleeves naturally cover the torso
+    # edge; stopping at the source cut would create a new horizontal step.
+    cap_end=min(b,cap_end+round((b-t)*.08))
+    for y in range(t,cap_end):
+        limits=[]
+        for side,(at,al,arm,first) in enumerate(sleeve):
+            ay,span=first
+            if y<ay:
+                q=max(0,min(1,(y-t)/max(1,ay-t)))
+                edge=round(head_span[side]*(1-q)+span[side]*q)
+            else:
+                row=solid_span(arm,min(arm.height-1,y-at),al)
+                edge=(row or span)[side]
+            limits.append(edge)
+        # Small feather avoids a hard antialiased edge; the arms stay intact.
+        for x in range(im.width):
+            distance=min(x+l-limits[0],limits[1]-1-(x+l))
+            if distance<2:
+                old=alpha.getpixel((x,y-t)); new=round(old*max(0,min(1,(distance+1)/3)))
+                if new<old: alpha.putpixel((x,y-t),new); removed+=1
+    im.putalpha(alpha);set_rgba(dst,im)
+    report("Shoulder cap: trimmed",removed,"torso alpha pixels; native arm channels unchanged")
+
+def fit(master, artwork, profile="standard", report=None):
+    report=report or (lambda *args: None)
+    source=pixel_layers(parse(artwork)[3])
+    targets=pixel_layers(parse(master)[3])
+    records=parse(artwork)[3]; src=pixel_layers(records)
+    face=src.get("face background")
+    missing_eyes=[n for n in ("right eyeball","left eyeball") if n in src and n not in targets]
+    baked=bool(face and missing_eyes)
+    if baked:
+        img=rgba(face); ft,fl,fb,fr=face["bounds"]
+        for n in missing_eyes+ (["neutral"] if "neutral" in src else []):
+            part=src[n]; pt,pl,pb,pr=part["bounds"]
+            if not (ft<=pt<pb<=fb and fl<=pl<pr<=fr):
+                raise ValueError("Facial feature outside face background: "+n)
+            img.alpha_composite(rgba(part),(pl-fl,pt-ft))
+            report("Resting face: restored",n,"from source artwork")
+        set_rgba(face,img)
+        artwork=rebuild(artwork,records)
+    fitted=experimental_fit(master,artwork,profile) if profile=="shared" else baseline_fit(master,artwork,proportional=profile=="proportional",anchored=profile=="anchored")
+    out_records=parse(fitted)[3]; dest=pixel_layers(out_records)
+    if baked and "neutral" in dest:
+        face=dest["face background"]; ft,fl,fb,fr=face["bounds"]
+        mouth=dest["neutral"]; mt,ml,mb,mr=mouth["bounds"]
+        # Exact resting pixels at the master's existing neutral handle
+        # region; keep its native layer ID, bounds and visibility intact.
+        set_rgba(mouth,rgba(face).crop((ml-fl,mt-ft,mr-fl,mb-ft)))
+        report("Neutral: restored fitted resting pixels; master mouth bounds retained")
+        report("WARNING: master lacks open-eye layers and has different facial bounds; blink/viseme alignment requires Adobe verification")
+    elif "neutral" in dest and "neutral" in source:
+        report("Neutral: retained source alpha")
+    if profile=="standard":
+        correct_shoulders(source,dest,report)
+    else:
+        report("Shoulder cap correction is limited to standard fit")
+    canvas=neutral_canvas(fitted,out_records)
+    channels=struct.unpack(">H",fitted[12:14])[0]
+    preview=b"\0\0"+b"".join(p.tobytes() for p in canvas.split()[:channels])
+    return rebuild(fitted,out_records,preview)

@@ -103,15 +103,19 @@ gallery=b'<!doctype html><meta charset=utf-8><meta name=viewport content="width=
 class Page(h.BaseHTTPRequestHandler):
  def log_message(self,fmt,*args):
   if self.path.startswith(('/rig-','/psd-preview','/prepare/')):print('[studio] '+(fmt%args),flush=True)
- def send(self,data,mime='application/json'):
+ def send(self,data,mime='application/json',status=200):
   size=data.stat().st_size if isinstance(data,Path) else len(data)
-  self.send_response(200)
+  self.send_response(status)
   self.send_header('Cache-Control','no-store')
   self.send_header('X-Content-Type-Options','nosniff')
   self.send_header('Cross-Origin-Resource-Policy','same-origin')
   self.send_header('Content-Type',mime)
   self.send_header('Content-Length',str(size))
-  if getattr(self,'conversion_log',None):self.send_header('X-Neo-Conversion-Log',json.dumps(self.conversion_log,ensure_ascii=True))
+  if getattr(self,'conversion_log',None):
+   lines=self.conversion_log
+   encoded=json.dumps(lines,ensure_ascii=True)
+   if len(encoded)>12000:encoded=json.dumps(lines[:10]+['[log truncated]']+lines[-10:],ensure_ascii=True)
+   self.send_header('X-Neo-Conversion-Log',encoded)
   self.end_headers()
   if isinstance(data,Path):
    with data.open('rb') as f:shutil.copyfileobj(f,self.wfile)
@@ -164,7 +168,22 @@ class Page(h.BaseHTTPRequestHandler):
     if not 0<n<=100000000:return self.send_error(413)
     data=self.rfile.read(n)
     if len(data)!=n:return self.send_error(400)
-    if self.path=='/psd-preview':return self.send(fit_layers.preview(data),'image/png')
+    self.conversion_log=[]
+    def report(*args):
+     line=' '.join(map(str,args));self.conversion_log.append(line);print(line,flush=True)
+    def layers(label,doc):
+     header,_,_,records,_,_=fit_layers.parse(doc)
+     report('[canvas]',label,struct.unpack('>II',header[14:22])[::-1])
+     for rec in fit_layers.pixel_layers(records).values():
+      if fit_layers.layer_key(rec['name']) not in ('torso','face background','left arm','right arm','left leg','right leg','left eyeball','right eyeball','left blink','right blink','neutral'):continue
+      alpha=fit_layers.rgba(rec).getchannel('A').getbbox()
+      hidden=bool(rec['record'][18+6*len(rec['channels'])+10]&2)
+      report('[layer]',label,rec['name'],'bounds=',rec['bounds'],'alpha=',alpha,'hidden=',hidden)
+    report('[input]',self.path,'bytes=',len(data),'sha256=',hashlib.sha256(data).hexdigest())
+    if self.path=='/psd-preview':
+     layers('source',data)
+     report('[preview] resting pose; alternative mouth/blink layers excluded')
+     return self.send(fit_layers.preview(data),'image/png')
     f=work/'MasterRig.puppet'
     if self.path=='/rig-master-install':
      puppet_export.export_puppet(data,puppet_export.master_artwork(data))
@@ -176,33 +195,25 @@ class Page(h.BaseHTTPRequestHandler):
     if not f.exists():return self.send_error(409,'Install master first')
     master=f.read_bytes()
     original=puppet_export.master_artwork(master)
-    self.conversion_log=[]
-    def report(*args):
-     line=' '.join(map(str,args));self.conversion_log.append(line);print(line,flush=True)
-    report('[conversion]',self.path,'profile=',self.headers.get('X-Neo-Fit','standard'),'master_sha256=',hashlib.sha256(master).hexdigest(),'exact_layout=',puppet_export.layout(original)==puppet_export.layout(data))
-    for label,doc in [('source',data),('master',original)]:
-     header,_,_,records,_,_=fit_layers.parse(doc)
-     for rec in records:
-      if rec['name'].lstrip('+').lower() in ('torso','face background','left arm','right arm','left leg','right leg'):
-       report('[layer]',label,rec['name'],'bounds=',rec['bounds'])
+    profile=self.headers.get('X-Neo-Fit','standard')
+    if profile not in ('standard','proportional','anchored','shared'):raise ValueError('Unknown fitting profile')
+    exact=puppet_export.layout(original)==puppet_export.layout(data)
+    report('[conversion]',self.path,'profile=',profile,'master_sha256=',hashlib.sha256(master).hexdigest(),'exact_layout=',exact)
+    layers('source',data);layers('master',original)
+    fitted=data if exact else fit_layers.fit(original,data,profile=profile,report=report)
+    layers('output',fitted)
+    if puppet_export.layout(original)!=puppet_export.layout(fitted):raise ValueError('Fitted layout differs from master')
+    report('[layout] native master layer records, bounds and hierarchy retained')
     if self.path=='/rig-preview':
-     original=puppet_export.master_artwork(master)
-     fitted=data if puppet_export.layout(original)==puppet_export.layout(data) else fit_layers.fit(original,data,profile=self.headers.get('X-Neo-Fit','standard'))
+     report('[preview] fitted resting pose, not an Adobe animation test')
      return self.send(fit_layers.preview(fitted),'image/png')
-    fitted=data
-    try: result=puppet_export.export_puppet(master,data)
-    except ValueError as e:
-     if not str(e).startswith('Artwork layout differs'):raise
-     fitted=fit_layers.fit(puppet_export.master_artwork(master),data,profile=self.headers.get('X-Neo-Fit','standard'))
-     result=puppet_export.export_puppet(master,fitted)
-    for rec in fit_layers.parse(fitted)[3]:
-     if rec['name'].lstrip('+').lower() in ('torso','face background','left arm','right arm','left leg','right leg'):
-      report('[layer] output',rec['name'],'bounds=',rec['bounds'])
-    report('[success] puppet bytes=',len(result))
+    result=puppet_export.export_puppet(master,fitted)
+    report('[success] puppet bytes=',len(result),'native rig archive entries preserved')
     return self.send(result,'application/octet-stream')
-   except (ValueError,zipfile.BadZipFile,RuntimeError,OSError) as e:
-    print('[conversion error]',str(e),flush=True)
-    return self.send_error(400,str(e))
+   except (ValueError,zipfile.BadZipFile,RuntimeError,OSError,struct.error) as e:
+    line='[conversion error] '+str(e);print(line,flush=True)
+    self.conversion_log=getattr(self,'conversion_log',[])+[line]
+    return self.send(line.encode(),'text/plain; charset=utf-8',400)
   if urlsplit(self.path).path=='/rig-master-artwork':
    if self.headers.get('X-Neo')!='studio' or self.headers.get('Origin')!='http://'+self.headers.get('Host',''):return self.send_error(403)
    try:
@@ -288,3 +299,4 @@ class Page(h.BaseHTTPRequestHandler):
   self.send(b'{}')
 if __name__ == '__main__':
  h.ThreadingHTTPServer(('0.0.0.0',int(os.environ.get('PORT','8080'))),Page).serve_forever()
+

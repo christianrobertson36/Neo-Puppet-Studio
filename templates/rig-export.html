@@ -1,8 +1,47 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Neo • Rigged Puppet Export</title><style>body{background:#151923;color:#eee;font:16px system-ui;max-width:760px;margin:40px auto;padding:20px}a{color:#bdf78b}label{display:block;margin:24px 0}input{display:block;margin-top:10px}button{padding:12px 20px;background:#bdf78b;color:#172019;border:0;border-radius:8px;font-weight:bold}pre{white-space:pre-wrap}</style><a href="/">Puppet Studio</a> · <a href="/builder">Character Builder</a><h1>Export Rigged Puppet</h1><section id="setup" hidden><p>One-time setup: select the working Adobe puppet you tested.</p><input id="master" type="file" accept=".puppet"><button id="install">Install Master Rig</button></section><section id="export" hidden><p>Master rig installed. No need to select it again.</p><label>Character artwork (matching PSD)<input id="art" type="file" accept=".psd"></label><button id="go">Export Rigged Puppet</button></section><pre id="status" role="status"></pre><script>
-const el=id=>document.getElementById(id),msg=el('status');
-async function refresh(){const r=await fetch('/rig-master-status');if(!r.ok)throw Error('Cannot check master');const s=await r.json();el('setup').hidden=s.ready;el('export').hidden=!s.ready;msg.textContent=s.ready?'Master checksum: '+s.sha256:'Select your approved master once.'}
-async function send(path,file){const r=await fetch(path,{method:'POST',headers:{'X-Neo':'studio','Content-Type':'application/octet-stream'},body:file});if(!r.ok)throw Error(await r.text());return r}
-el('install').onclick=async()=>{const f=el('master').files[0];if(!f)return;el('install').disabled=true;try{await send('/rig-master-install',f);await refresh()}catch(e){msg.textContent=e.message}finally{el('install').disabled=false}};
-el('go').onclick=async()=>{const f=el('art').files[0];if(!f){msg.textContent='Select character PSD.';return}el('go').disabled=true;try{const r=await send('/rig-export-stored',f);const url=URL.createObjectURL(await r.blob());const a=document.createElement('a');a.href=url;a.download=f.name.replace(/\.psd$/i,'')+'-rigged.puppet';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);msg.textContent='Exported. Test in Adobe.'}catch(e){msg.textContent=e.message}finally{el('go').disabled=false}};
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Neo • Rigged Puppet Export</title>
+<style>
+*{box-sizing:border-box}body{background:#151923;color:#eee;font:16px system-ui;max-width:1000px;margin:30px auto;padding:20px}a{color:#bdf78b}label{display:block;margin:18px 0}input{display:block;margin-top:10px}button{padding:12px 18px;background:#bdf78b;color:#172019;border:0;border-radius:8px;font-weight:bold;cursor:pointer}button.secondary{background:#303a48;color:#eee}button:disabled{opacity:.5;cursor:wait}textarea{width:100%;background:#0e121a;color:#e4ebf4;border:1px solid #465262;padding:12px;border-radius:8px;font:12px monospace;resize:vertical}fieldset{border:1px solid #465262;border-radius:10px;padding:16px;margin:16px 0}p{color:#c1c9d4}#status{white-space:pre-wrap;overflow-wrap:anywhere}.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.previews{display:grid;grid-template-columns:1fr 1fr;gap:16px}figure{margin:16px 0}figcaption{font-weight:bold;margin-bottom:8px}img{display:block;width:100%;height:430px;object-fit:contain;background:repeating-conic-gradient(#353944 0% 25%,#292e37 0% 50%) 50%/20px 20px;border-radius:8px}select{background:#252d38;color:#fff;padding:8px;border:1px solid #465262;border-radius:6px}[hidden]{display:none!important}@media(max-width:650px){.previews{grid-template-columns:1fr}img{height:340px}}
+</style>
+<a href="/">Puppet Studio</a> · <a href="/builder">Character Builder</a>
+<h1>Export Rigged Puppet</h1>
+<section id="setup" hidden><p>One-time setup: select the working Adobe puppet you tested.</p><input id="master" type="file" accept=".puppet"><button id="install">Install Master Rig</button></section>
+<fieldset><legend>Character artwork</legend>
+<label>External or Studio-generated PSD<input id="art" type="file" accept=".psd"></label>
+<label id="fitLabel" hidden>Fit profile <select id="fit"><option value="standard">Standard (recommended)</option><option value="proportional">Proportional</option><option value="anchored">Anchored</option><option value="shared">Shared (experimental)</option></select></label>
+<div class="row"><button id="raw" class="secondary">Preview source PSD</button><button id="fitted" class="secondary" hidden>Preview fitted PSD</button><button id="go" hidden>Export Rigged Puppet</button></div>
+<div class="previews"><figure id="rawPanel" hidden><figcaption>Source · resting pose</figcaption><img id="rawImage" alt="Source PSD resting pose"></figure><figure id="fittedPanel" hidden><figcaption>Fitted · resting pose</figcaption><img id="fittedImage" alt="Fitted PSD resting pose"></figure></div>
+<p>Previews show artwork, not Adobe motion. The native master has fixed facial bounds; blink and lip-sync alignment must be checked in Adobe.</p>
+</fieldset>
+<p id="status" role="status"></p>
+<fieldset><legend>Conversion diagnostics</legend><div class="row"><button id="copy" class="secondary">Copy log</button><button id="clear" class="secondary">Clear</button><span id="copyStatus" role="status"></span></div><label for="log">Source, master and fitted layer bounds, alpha and conversion results</label><textarea id="log" rows="13" readonly></textarea></fieldset>
+<script>
+const el=id=>document.getElementById(id),msg=el('status'),log=el('log');
+const buttons=['install','raw','fitted','go'];
+let ready=false;
+function append(s){log.value+=(log.value?'\n':'')+s;log.scrollTop=log.scrollHeight}
+function busy(on){for(const id of buttons)el(id).disabled=on;el('art').disabled=on;el('fit').disabled=on;el('master').disabled=on}
+async function refresh(){const r=await fetch('/rig-master-status');if(!r.ok)throw Error('Cannot check master');const s=await r.json();ready=s.ready;el('setup').hidden=ready;for(const id of ['fitLabel','fitted','go'])el(id).hidden=!ready;msg.textContent=ready?'Master checksum: '+s.sha256:'Select your approved master once, or preview an external PSD.'}
+async function send(path,file){
+ append('\n'+path+' · '+file.name+' · '+new Date().toLocaleString());
+ const r=await fetch(path,{method:'POST',headers:{'X-Neo':'studio','Content-Type':'application/octet-stream','X-Neo-Fit':el('fit').value},body:file});
+ const header=r.headers.get('X-Neo-Conversion-Log');if(header){try{append(JSON.parse(header).join('\n'))}catch{append(header)}}
+ if(!r.ok)throw Error((await r.text()).replace(/<[^>]*>/g,' ').trim().slice(0,1500)||'HTTP '+r.status);
+ return r
+}
+async function operation(fn){busy(true);msg.textContent='Working…';try{await fn()}catch(e){msg.textContent=e.message;append('[error] '+e.message)}finally{busy(false)}}
+el('install').onclick=()=>operation(async()=>{const f=el('master').files[0];if(!f)throw Error('Select your master puppet.');await send('/rig-master-install',f);await refresh()});
+function file(){const f=el('art').files[0];if(!f)throw Error('Select character PSD.');return f}
+function resetPreview(id){const img=el(id+'Image');if(img.src.startsWith('blob:'))URL.revokeObjectURL(img.src);img.removeAttribute('src');el(id+'Panel').hidden=true}
+function show(id,blob){resetPreview(id);el(id+'Image').src=URL.createObjectURL(blob);el(id+'Panel').hidden=false}
+el('art').onchange=()=>{resetPreview('raw');resetPreview('fitted');log.value='';};
+el('fit').onchange=()=>resetPreview('fitted');
+el('raw').onclick=()=>operation(async()=>{show('raw',await (await send('/psd-preview',file())).blob());msg.textContent='Source preview ready.'});
+el('fitted').onclick=()=>operation(async()=>{show('fitted',await (await send('/rig-preview',file())).blob());msg.textContent='Fitted preview ready. Compare it with the source.'});
+el('go').onclick=()=>operation(async()=>{const f=file(),r=await send('/rig-export-stored',f);const url=URL.createObjectURL(await r.blob());const a=document.createElement('a');a.href=url;a.download=f.name.replace(/\.psd$/i,'')+'-rigged.puppet';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);msg.textContent='Exported. Import as a new puppet in Adobe to test movement.'});
+el('clear').onclick=()=>{log.value='';el('copyStatus').textContent=''};
+el('copy').onclick=async()=>{try{if(navigator.clipboard&&window.isSecureContext)await navigator.clipboard.writeText(log.value);else{log.focus();log.select();if(!document.execCommand('copy'))throw Error('Copy unavailable')}el('copyStatus').textContent='Copied'}catch{log.focus();log.select();el('copyStatus').textContent='Press Ctrl+C to copy selected log.'}};
 refresh().catch(e=>msg.textContent=e.message);
 </script></html>
