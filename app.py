@@ -155,7 +155,7 @@ class Page(h.BaseHTTPRequestHandler):
    return self.send(f,{'.png':'image/png','.json':'application/json'}.get(f.suffix,'application/octet-stream'))
   self.send(director if path=='/director' else christmas if path=='/christmas' else page,'text/html; charset=utf-8')
  def do_POST(self):
-  if urlsplit(self.path).path in ('/rig-master-install','/rig-export-stored'):
+  if urlsplit(self.path).path in ('/rig-master-install','/rig-export-stored','/rig-preview'):
    if self.headers.get('X-Neo')!='studio' or self.headers.get('Origin')!='http://'+self.headers.get('Host',''):return self.send_error(403)
    try:
     n=int(self.headers.get('Content-Length','0'))
@@ -172,6 +172,10 @@ class Page(h.BaseHTTPRequestHandler):
      return self.send(json.dumps({'ready':True,'sha256':hashlib.sha256(data).hexdigest()}).encode())
     if not f.exists():return self.send_error(409,'Install master first')
     master=f.read_bytes()
+    if self.path=='/rig-preview':
+     original=puppet_export.master_artwork(master)
+     fitted=data if puppet_export.layout(original)==puppet_export.layout(data) else fit_layers.fit(original,data)
+     return self.send(fit_layers.preview(fitted),'image/png')
     try: result=puppet_export.export_puppet(master,data)
     except ValueError as e:
      if not str(e).startswith('Artwork layout differs'):raise
