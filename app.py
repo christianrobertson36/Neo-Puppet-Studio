@@ -1,4 +1,6 @@
 import comfy_client
+import puppet_export
+import zipfile
 from urllib.parse import urlsplit, parse_qs
 import http.server as h
 from pathlib import Path
@@ -115,6 +117,7 @@ class Page(h.BaseHTTPRequestHandler):
   self.send_error(404)
  def do_GET(self):
   path=self.path.split('?')[0].rstrip('/')
+  if path=='/rig-export':return self.send(base/'rig-export.html','text/html; charset=utf-8')
   if path=='/builder':return self.send(Path(__file__).parent/'templates'/'builder.html','text/html; charset=utf-8')
   if path.startswith('/builder/history/'):
    job=path.rsplit('/',1)[-1]
@@ -147,6 +150,16 @@ class Page(h.BaseHTTPRequestHandler):
    return self.send(f,{'.png':'image/png','.json':'application/json'}.get(f.suffix,'application/octet-stream'))
   self.send(director if path=='/director' else christmas if path=='/christmas' else page,'text/html; charset=utf-8')
  def do_POST(self):
+  if urlsplit(self.path).path=='/rig-export':
+   if self.headers.get('X-Neo')!='studio' or self.headers.get('Origin')!='http://'+self.headers.get('Host',''):return self.send_error(403)
+   try:
+    n=int(self.headers.get('Content-Length','0')); split=int(self.headers.get('X-Template-Length','0'))
+    if not 0<split<n<=100000000:return self.send_error(413)
+    data=self.rfile.read(n)
+    if len(data)!=n:return self.send_error(400)
+    return self.send(puppet_export.export_puppet(data[:split],data[split:]),'application/octet-stream')
+   except (ValueError,zipfile.BadZipFile,RuntimeError,OSError) as e:
+    self.send_response(400);self.send_header('Content-Type','text/plain; charset=utf-8');self.end_headers();self.wfile.write(str(e).encode());return
   if urlsplit(self.path).path=='/builder/submit':
    if self.headers.get('X-Neo')!='studio' or self.headers.get('Origin')!='http://'+self.headers.get('Host',''):return self.send_error(403)
    try:
