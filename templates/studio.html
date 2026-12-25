@@ -129,14 +129,15 @@ end();shapes.forEach((n,i)=>art(n,patches.mouth[i],i!==0));layer('Mouth',-1,1);l
 let a=blob(u(-rec.length),...rec,...data)
 return blob(s('8BPS'),u(1),new Uint8Array(6),u(4),d(h),d(w),u(8),u(3),d(0),d(0),block(blob(block(a),d(0))),u(0),...channels(raw,[0,1,2,3]))}
 $('exporter').onclick=()=>{if(src){download(psd(W,H,layers.slice(),src.getContext('2d').getImageData(0,0,W,H).data,active.n),'.psd');info('PSD exported · pivots saved in project only')}}
+const psdPreviewButton=document.createElement('button');psdPreviewButton.id='psdPreview';psdPreviewButton.textContent='Prepared PSD Preview';$('rawPreview').after(psdPreviewButton);psdPreviewButton.onclick=()=>showPreview('psd');
 $('rawPreview').onclick=()=>showPreview(true);
 $('fitPreview').onclick=()=>showPreview(false);
 async function showPreview(rawOnly){
  if(!src)return info('Select a character first');
- const button=$(rawOnly?'rawPreview':'fitPreview');button.disabled=true;
+ const button=$(rawOnly==='psd'?'psdPreview':rawOnly?'rawPreview':'fitPreview');button.disabled=true;
  try{
  const artwork=psd(W,H,layers.slice(),src.getContext('2d').getImageData(0,0,W,H).data,active.n);
- let previewBlob;if(rawOnly){const c=canvas(W,H),g=c.getContext('2d');for(const i of [4,5,2,3,1,0]){const p=layers[i];g.drawImage(p.c,p.x,p.y)}previewBlob=await new Promise(resolve=>c.toBlob(resolve,'image/png'));}else{const response=await fetch('/rig-preview',{method:'POST',headers:{'X-Neo':'studio','X-Neo-Fit':$('fitProfile').value,'Content-Type':'application/octet-stream'},body:artwork});
+ let previewBlob;if(rawOnly===true){const c=canvas(W,H),g=c.getContext('2d');for(const i of [4,5,2,3,1,0]){const p=layers[i];g.drawImage(p.c,p.x,p.y)}previewBlob=await new Promise(resolve=>c.toBlob(resolve,'image/png'));}else{const response=await fetch(rawOnly==='psd'?'/psd-preview':'/rig-preview',{method:'POST',headers:{'X-Neo':'studio','X-Neo-Fit':$('fitProfile').value,'Content-Type':'application/octet-stream'},body:artwork});
  if(!response.ok)throw Error(await response.text());
  previewBlob=await response.blob();}const url=URL.createObjectURL(previewBlob);
  const dialog=document.createElement('dialog');dialog.style.cssText='background:#171b24;color:white;border:1px solid #536074;border-radius:12px;width:min(850px,90vw);max-width:90vw;max-height:94vh;padding:16px';
