@@ -41,6 +41,19 @@ def fit(master, artwork):
             if k in lookup: raise ValueError("Ambiguous source layer: "+k)
             lookup[k]=s
     records=[]; pixels=[]
+    target_lookup={key(v["name"]):v for v in targets}
+    def face_rows(source,target):
+        st,sl,sb,sr=source["bounds"]; t,l,b,r=target["bounds"]
+        anchors=[(0.,0.),(1.,1.)]
+        for name in ("neutral",):
+            sm=lookup.get(name); tm=target_lookup.get(name)
+            if sm and tm:
+                sy=( (sm["bounds"][0]+sm["bounds"][2])/2-st)/(sb-st)
+                ty=( (tm["bounds"][0]+tm["bounds"][2])/2-t)/(b-t)
+                if 0.05<sy<.95 and 0.05<ty<.95: anchors.append((ty,sy))
+        anchors.sort()
+        return anchors
+
     width,height=struct.unpack(">II",mh[14:22])[::-1]
     if width*height>16000000: raise ValueError("Master canvas too large")
     for target in targets:
@@ -57,7 +70,19 @@ def fit(master, artwork):
         for cid,offset,_ in target["channels"]:
             raw=source["pixels"].get(cid)
             if raw is None or raw[:2]!=b"\0\0" or len(raw)!=2+sw*sh: raise ValueError("Expected raw source channel: "+target["name"])
-            image=Image.frombytes("L",(sw,sh),raw[2:]).resize((w,h),Image.Resampling.LANCZOS)
+            image=Image.frombytes("L",(sw,sh),raw[2:])
+            if key(target["name"])=="face background":
+                anchors=face_rows(source,target)
+                fitted=Image.new("L",(w,h))
+                for (ta,sa),(tb,sb) in zip(anchors,anchors[1:]):
+                    y0,y1=round(ta*h),round(tb*h)
+                    if y1>y0:
+                        fitted.paste(image.resize((w,y1-y0),Image.Resampling.LANCZOS,box=(0,sa*sh,sw,sb*sh)),(0,y0))
+                image=fitted
+            else:
+                image=image.resize((w,h),Image.Resampling.LANCZOS)
+            if key(target["name"])=="neutral" and cid==-1:
+                image=Image.new("L",(w,h),0)
             channel=b"\0\0"+image.tobytes()
             struct.pack_into(">I",record,offset,len(channel));pixels.append(channel)
         records.append(record)
