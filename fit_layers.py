@@ -67,6 +67,18 @@ def fit(master, artwork):
         if source is None: raise ValueError("Missing artwork layer: "+target["name"])
         st,sl,sb,sr=source["bounds"]; sw,sh=sr-sl,sb-st
         if max(w*h,sw*sh)>16000000: raise ValueError("Layer too large")
+        # Fit torso and legs using a shared vertical waist anchor, rather than
+        # independently stretching the overlapping hip circles.
+        torso=lookup.get("torso")
+        mt=target_lookup.get("torso")
+        part=key(target["name"])
+        is_leg=part in ("left leg","right leg")
+        if is_leg and torso and mt:
+            # The source and target torso bottoms define the shared overlap.
+            source_anchor=min(sb,max(st,torso["bounds"][2]))
+            target_anchor=min(b,max(t,mt["bounds"][2]))
+        else:
+            source_anchor=target_anchor=None
         for cid,offset,_ in target["channels"]:
             raw=source["pixels"].get(cid)
             if raw is None or raw[:2]!=b"\0\0" or len(raw)!=2+sw*sh: raise ValueError("Expected raw source channel: "+target["name"])
@@ -78,6 +90,12 @@ def fit(master, artwork):
                     y0,y1=round(ta*h),round(tb*h)
                     if y1>y0:
                         fitted.paste(image.resize((w,y1-y0),Image.Resampling.LANCZOS,box=(0,sa*sh,sw,sb*sh)),(0,y0))
+                image=fitted
+            elif is_leg and source_anchor is not None and st<source_anchor<sb and t<target_anchor<b:
+                cut=source_anchor-st; outcut=target_anchor-t
+                fitted=Image.new("L",(w,h))
+                fitted.paste(image.resize((w,outcut),Image.Resampling.LANCZOS,box=(0,0,sw,cut)),(0,0))
+                fitted.paste(image.resize((w,h-outcut),Image.Resampling.LANCZOS,box=(0,cut,sw,sh)),(0,outcut))
                 image=fitted
             else:
                 image=image.resize((w,h),Image.Resampling.LANCZOS)
