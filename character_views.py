@@ -12,7 +12,10 @@ import comfy_client
 from comfy_workflow import VIEW_PRESETS
 
 class CharacterViews:
-    def __init__(self, root):
+    def __init__(self, root, presets=None, url_prefix="/character-views", shared_seed=False):
+        self.presets = VIEW_PRESETS if presets is None else presets
+        self.url_prefix = url_prefix
+        self.shared_seed = shared_seed
         self.root = Path(root)
         self.root.mkdir(parents=True, exist_ok=True)
         self.lock = threading.RLock()
@@ -56,7 +59,7 @@ class CharacterViews:
                 folder.mkdir(exist_ok=True)
                 self._write(folder / "reference.png", data)
                 self._save(key, {"id":key,"name":name[:100] or "Character","created":time.time(),
-                    "views":[{"view":k,"label":v[0],"state":"waiting"} for k,v in VIEW_PRESETS.items()]})
+                    "views":[{"view":k,"label":v[0],"state":"waiting"} for k,v in self.presets.items()]})
             self._schedule(key)
             return self.get(key)
 
@@ -70,11 +73,13 @@ class CharacterViews:
         with self.lock:
             for record in self.list(): self._schedule(record["id"])
 
-    def retry(self, key, view):
+    def retry(self, key, view, regenerate=False):
         with self.lock:
             record = self.get(key)
             row = next(v for v in record["views"] if v["view"] == view)
-            if row["state"] == "error":
+            if row["state"] == "error" or (regenerate and row["state"] == "ready"):
+                if regenerate and row["state"] == "ready":row["attempt"]=row.get("attempt",0)+1
+                row.pop("url",None)
                 row.pop("prompt_id", None)
                 row.pop("error", None)
                 row["state"] = "waiting"
@@ -83,7 +88,7 @@ class CharacterViews:
             return self.get(key)
 
     def file(self,key,filename):
-        if filename not in {"reference.png", *(k+".png" for k in VIEW_PRESETS)}:
+        if filename not in {"reference.png", *(k+".png" for k in self.presets)}:
             raise ValueError("Invalid view")
         return self._folder(key)/filename
 
@@ -107,7 +112,8 @@ class CharacterViews:
                     else:
                         for row in waiting:
                             try:
-                                job=comfy_client.queue(comfy_client.build_workflow(ref,row["view"]))["prompt_id"]
+                                graph=comfy_client.build_workflow(ref,row["view"],seed=int(key[:15],16)+row.get("attempt",0) if self.shared_seed else None)
+                                job=comfy_client.queue(graph)["prompt_id"]
                                 self._change(key,row["view"],state="queued",prompt_id=job,submitted=time.time())
                             except Exception:self._change(key,row["view"],state="error",error="Could not queue view. Retry.")
                 for row in self.get(key)["views"]:
@@ -130,7 +136,7 @@ class CharacterViews:
                                 if im.format!="PNG":raise ValueError("Expected PNG output")
                                 im.verify()
                             self._write(folder/(view+".png"),data)
-                            self._change(key,view,state="ready",url="/character-views/"+key+"/"+view+".png")
+                            self._change(key,view,state="ready",url=self.url_prefix+"/"+key+"/"+view+".png")
                         elif status.get("completed"):
                             self._change(key,view,state="error",error="No image returned. Retry.")
                     except (OSError,ValueError,RuntimeError,KeyError):continue
