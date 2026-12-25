@@ -196,18 +196,19 @@ class Page(h.BaseHTTPRequestHandler):
     master=f.read_bytes()
     original=puppet_export.master_artwork(master)
     profile=self.headers.get('X-Neo-Fit','standard')
-    if profile not in ('standard','proportional','anchored','shared'):raise ValueError('Unknown fitting profile')
+    if profile not in ('standard','proportional','anchored','shared','preserve'):raise ValueError('Unknown fitting profile')
     exact=puppet_export.layout(original)==puppet_export.layout(data)
     report('[conversion]',self.path,'profile=',profile,'master_sha256=',hashlib.sha256(master).hexdigest(),'exact_layout=',exact)
     layers('source',data);layers('master',original)
     fitted=data if exact else fit_layers.fit(original,data,profile=profile,report=report)
     layers('output',fitted)
-    if puppet_export.layout(original)!=puppet_export.layout(fitted):raise ValueError('Fitted layout differs from master')
-    report('[layout] native master layer records, bounds and hierarchy retained')
+    preserve=profile=='preserve'
+    if not puppet_export.compatible_layout(original,fitted,allow_geometry=preserve):raise ValueError('Fitted layout differs from master')
+    report('[layout] native master layer identities and hierarchy retained; '+('source bounds retained' if preserve else 'master bounds retained'))
     if self.path=='/rig-preview':
      report('[preview] fitted resting pose, not an Adobe animation test')
      return self.send(fit_layers.preview(fitted),'image/png')
-    result=puppet_export.export_puppet(master,fitted)
+    result=puppet_export.export_puppet(master,fitted,allow_geometry=preserve)
     report('[success] puppet bytes=',len(result),'native rig archive entries preserved')
     return self.send(result,'application/octet-stream')
    except (ValueError,zipfile.BadZipFile,RuntimeError,OSError,struct.error) as e:

@@ -41,7 +41,25 @@ def layout(data):
         records.append((bounds,channel_ids,blend,name,tuple(tags)))
     return header,records
 
-def export_puppet(template, artwork):
+def compatible_layout(master, artwork, allow_geometry=False):
+    mh,mr=layout(master); ah,ar=layout(artwork)
+    if not allow_geometry:
+        return (mh,mr)==(ah,ar)
+    # Only the pixel-layer rectangles may change. Canvas, names, flags,
+    # groups and channel identities must still match the master exactly.
+    if mh!=ah or len(mr)!=len(ar): return False
+    height,width=struct.unpack(">II",mh[14:22])
+    for m,a in zip(mr,ar):
+        if m[1:]!=a[1:]: return False
+        mt,ml,mb,mr_=struct.unpack(">iiii",m[0])
+        if mb<=mt or mr_<=ml:
+            if m[0]!=a[0]: return False
+        else:
+            t,l,b,r=struct.unpack(">iiii",a[0])
+            if not (0<=t<b<=height and 0<=l<r<=width): return False
+    return True
+
+def export_puppet(template, artwork, allow_geometry=False):
     with zipfile.ZipFile(io.BytesIO(template)) as source:
         entries=source.infolist()
         if len(entries)>1000 or sum(i.file_size for i in entries)>200_000_000:
@@ -52,7 +70,7 @@ def export_puppet(template, artwork):
         psds=[i.filename for i in entries if i.filename.lower().endswith(".psd")]
         if len(psds)!=1 or not any(i.filename.endswith("/projectdata.rope") for i in entries):
             raise ValueError("Expected a single-artwork Adobe puppet")
-        if layout(source.read(psds[0]))!=layout(artwork):
+        if not compatible_layout(source.read(psds[0]),artwork,allow_geometry):
             raise ValueError("Artwork layout differs from master: layer names, bounds, hierarchy and canvas must match")
         out=io.BytesIO()
         with zipfile.ZipFile(out,"w") as dest:
@@ -84,3 +102,4 @@ def master_geometry(template):
             for bounds,channels,blend,name,tags in records
         ]
     }
+

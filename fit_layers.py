@@ -362,8 +362,72 @@ def correct_shoulders(source, fitted, report):
     im.putalpha(alpha);set_rgba(dst,im)
     report("Shoulder cap: trimmed",removed,"torso alpha pixels; native arm channels unchanged")
 
+def preserve_proportions(master, artwork, report):
+    """Keep source pixels and canvas coordinates; retain master PSD identities.
+
+    The master rig database is NOT rewritten. Adobe may need to reposition
+    its existing handles after importing artwork with different bounds.
+    """
+    mh,_,_,targets,_,_=parse(master)
+    sh,_,_,sources,_,_=parse(artwork)
+    if mh!=sh:
+        raise ValueError("Preserve proportions requires matching master and source canvas dimensions and RGB format")
+    def unique_pixels(records):
+        result={}
+        for rec in records:
+            t,l,b,r=rec["bounds"]
+            if b<=t or r<=l: continue
+            name=layer_key(rec["name"])
+            if name in result: raise ValueError("Ambiguous layer: "+name)
+            result[name]=rec
+        return result
+    source=unique_pixels(sources); target=unique_pixels(targets)
+    missing=set(target)-set(source)
+    if missing: raise ValueError("Missing source layers: "+", ".join(sorted(missing)))
+    extra=set(source)-set(target)
+    if extra-{"right eyeball","left eyeball"}:
+        raise ValueError("Unsupported extra artwork layers: "+", ".join(sorted(extra)))
+    # Open eyes have no independent layer in this master. Keep their exact
+    # source coordinates inside the face; do not bake the neutral mouth,
+    # since its original layer can now cover the complete mouth region.
+    if extra:
+        face=source.get("face background")
+        if not face: raise ValueError("Missing face background for open eyes")
+        ft,fl,fb,fr=face["bounds"]; img=rgba(face)
+        for name in sorted(extra):
+            eye=source[name]; t,l,b,r=eye["bounds"]
+            if not (ft<=t<b<=fb and fl<=l<r<=fr):
+                raise ValueError("Eye outside face background: "+name)
+            img.alpha_composite(rgba(eye),(l-fl,t-ft))
+            report("Restored open eye at original coordinates:",name)
+        set_rgba(face,img)
+    h,w=struct.unpack(">II",mh[14:22])
+    for name,dst in target.items():
+        src=source[name]
+        t,l,b,r=src["bounds"]
+        if not (0<=t<b<=h and 0<=l<r<=w):
+            raise ValueError("Source layer outside canvas: "+name)
+        rgba(src)  # verify raw channel lengths and format
+        if set(dst["pixels"])!={-1,0,1,2} or set(src["pixels"])!={-1,0,1,2}:
+            raise ValueError("Preserve proportions requires raw RGBA layers: "+name)
+        old=dst["bounds"]
+        dst["bounds"]=src["bounds"]
+        record=bytearray(dst["record"])
+        struct.pack_into(">iiii",record,0,*src["bounds"])
+        dst["record"]=bytes(record)
+        dst["pixels"]=dict(src["pixels"])
+        if old!=dst["bounds"]:report("Source geometry:",name,old,"->",dst["bounds"])
+    canvas=neutral_canvas(master,targets)
+    channels=struct.unpack(">H",mh[12:14])[0]
+    composite=b"\0\0"+b"".join(p.tobytes() for p in canvas.split()[:channels])
+    report("Preserve proportions: no resizing, shoulder trimming or limb pixel changes")
+    report("WARNING: master handle coordinates are unchanged; check shoulders, elbows, wrists, legs and facial motion in Adobe")
+    return rebuild(master,targets,composite)
+
+
 def fit(master, artwork, profile="standard", report=None):
     report=report or (lambda *args: None)
+    if profile=="preserve": return preserve_proportions(master,artwork,report)
     source=pixel_layers(parse(artwork)[3])
     targets=pixel_layers(parse(master)[3])
     records=parse(artwork)[3]; src=pixel_layers(records)

@@ -53,5 +53,28 @@ def main(source, template):
                 if not name.lower().endswith(".psd"): assert a.read(name)==b.read(name), name
         print(profile, "PASS")
 
+    messages=[]
+    output=fit.fit(master,source,"preserve",lambda *a: messages.append(" ".join(map(str,a))))
+    assert not puppet.compatible_layout(master,output)
+    assert puppet.compatible_layout(master,output,allow_geometry=True)
+    preserved=fit.pixel_layers(fit.parse(output)[3])
+    for name,rec in preserved.items():
+        assert rec["bounds"]==src[name]["bounds"], name
+        if name!="face background":
+            assert rec["pixels"]==src[name]["pixels"], name
+    assert fit.neutral_canvas(output).tobytes()==source_preview.tobytes()
+    assert any("handle coordinates are unchanged" in line for line in messages)
+    try:
+        puppet.export_puppet(template,output)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Strict export must reject changed geometry")
+    with zipfile.ZipFile(io.BytesIO(template)) as a, zipfile.ZipFile(io.BytesIO(puppet.export_puppet(template,output,allow_geometry=True))) as b:
+        assert a.namelist()==b.namelist() and b.testzip() is None
+        for name in a.namelist():
+            if not name.lower().endswith(".psd"): assert a.read(name)==b.read(name), name
+    print("preserve PASS: exact resting image, all source bounds and limb/mouth channels retained")
+
 if __name__=="__main__":
     main(*(Path(p).read_bytes() for p in sys.argv[1:]))
