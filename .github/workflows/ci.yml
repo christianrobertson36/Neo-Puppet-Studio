@@ -1,0 +1,23 @@
+name: Baseline smoke test
+on:
+  push:
+    branches: [develop, main]
+  pull_request:
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and start isolated studio
+        run: docker compose up -d --build --wait
+      - name: Check HTTP routes
+        run: |
+          for route in / /director /christmas /characters /library /available-cast /recordings /recordings-list; do
+            curl --fail --silent --show-error "http://127.0.0.1:31048$route" -o /dev/null
+          done
+      - name: Show logs
+        if: always()
+        run: docker compose logs
+      - name: Clean up test containers
+        if: always()
+        run: docker compose down -v
