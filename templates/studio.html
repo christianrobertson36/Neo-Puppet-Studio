@@ -13,7 +13,7 @@
 <label>Sensitivity<input type=range min=.5 max=12 value=4 step=.1 id=gain></label>
 <button id=zoom>Full body</button><div class=row><button id=blink>Blink</button><label style="white-space:nowrap"><input id=auto type=checkbox checked style="width:auto"> Auto</label></div>
 <select id=vowel aria-label="Mouth shape"></select>
-<details><summary style="cursor:pointer">Adjust face</summary><p>In close-up drag the two eyes and mouth rings. Pause audio to check individual shapes.</p><label>Mouth width<input id=widthM type=range min=18 max=330></label><label>Eye radius<input id=radiusE type=range min=5 max=100></label><button id=resetF>Restore face</button></details><hr>
+<details><summary style="cursor:pointer">Adjust face</summary><p>Drag the two eyes and mouth rings in either view. Pause audio to check individual shapes.</p><label>Mouth width<input id=widthM type=range min=18 max=330></label><label>Eye radius<input id=radiusE type=range min=5 max=100></label><button id=resetF>Restore face</button></details><hr>
 <h4>Rig controls</h4><div class=row><button id=rig class=on>Joints</button><button id=parts>Parts</button></div>
 <p>Drag the dots to move pivots. Left and right follow the character.</p><div id=sliders></div><button id=reset>↺ Auto-fit again</button><hr><h4>Pose test</h4><select id=motion><option>Arm swing</option><option>Head tilt</option><option>Leg swing</option></select><button id=save>Save project</button><label class=btn style="text-align:center">Open project<input hidden type=file id=openfile accept=".json"></label><p>Audio uses volume and frequency estimates. Check facial layers and add handles in Adobe.</p></aside></main>
 <footer><button id=play class=primary>▶ Preview</button><button id=still>Save pose PNG</button><span id=status>Ready</span></footer>
@@ -131,9 +131,9 @@ $('fitPreview').onclick=async()=>{
  const response=await fetch('/rig-preview',{method:'POST',headers:{'X-Neo':'studio','Content-Type':'application/octet-stream'},body:artwork});
  if(!response.ok)throw Error(await response.text());
  const url=URL.createObjectURL(await response.blob());
- const dialog=document.createElement('dialog');dialog.style.cssText='background:#171b24;color:white;border:1px solid #536074;border-radius:12px;max-width:90vw;max-height:90vh;padding:16px';
+ const dialog=document.createElement('dialog');dialog.style.cssText='background:#171b24;color:white;border:1px solid #536074;border-radius:12px;width:min(850px,90vw);max-width:90vw;max-height:94vh;padding:16px';
  const title=document.createElement('h3');title.textContent='Fitted artwork — neutral pose';
- const img=document.createElement('img');img.src=url;img.style.cssText='display:block;max-height:72vh;max-width:80vw;object-fit:contain;background:#333';
+ const img=document.createElement('img');img.src=url;img.style.cssText='display:block;width:100%;height:72vh;max-width:none;max-height:none;object-fit:contain;background:#333;margin:8px auto';
  const close=document.createElement('button');close.textContent='Close preview';close.onclick=()=>dialog.close();
  dialog.append(title,img,close);document.body.append(dialog);dialog.onclose=()=>{URL.revokeObjectURL(url);dialog.remove()};dialog.showModal();
  }catch(e){info(e.message)}finally{button.disabled=false}
