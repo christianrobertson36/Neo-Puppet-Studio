@@ -15,7 +15,7 @@
 <select id=vowel aria-label="Mouth shape"></select>
 <details><summary style="cursor:pointer">Adjust face</summary><p>Drag the two eyes and mouth rings in either view. Pause audio to check individual shapes.</p><label>Mouth width<input id=widthM type=range min=18 max=330></label><label>Eye radius<input id=radiusE type=range min=5 max=100></label><button id=resetF>Restore face</button></details><hr>
 <h4>Rig controls</h4><div class=row><button id=rig class=on>Joints</button><button id=parts>Parts</button></div>
-<p>Drag the dots to move pivots. Left and right follow the character.</p><div id=sliders></div><button id=reset>↺ Auto-fit again</button><hr><h4>Pose test</h4><select id=motion><option>Arm swing</option><option>Head tilt</option><option>Leg swing</option></select><button id=save>Save project</button><label class=btn style="text-align:center">Open project<input hidden type=file id=openfile accept=".json"></label><p>Audio uses volume and frequency estimates. Check facial layers and add handles in Adobe.</p></aside></main>
+<p>Drag the dots to move pivots. Left and right follow the character.</p><div id=sliders></div><button id=reset>↺ Auto-fit again</button><button id=smartFit>Smart auto-detect</button><hr><h4>Pose test</h4><select id=motion><option>Arm swing</option><option>Head tilt</option><option>Leg swing</option></select><button id=save>Save project</button><label class=btn style="text-align:center">Open project<input hidden type=file id=openfile accept=".json"></label><p>Audio uses volume and frequency estimates. Check facial layers and add handles in Adobe.</p></aside></main>
 <footer><button id=play class=primary>▶ Preview</button><button id=still>Save pose PNG</button><span id=status>Ready</span></footer>
 <script>
 const $=id=>document.getElementById(id), V=$('view'),ctx=V.getContext('2d'),library=Object.create(null),names=['Head','Torso','+Right Arm','+Left Arm','+Right Leg','+Left Leg'],colors=['#ffac70','#a692ff','#65cfef','#99ef81','#ff739e','#ffdb62']
@@ -41,14 +41,16 @@ if(clear<c.width*c.height*.03||r-l<25||b-u<25)return info('Use a cutout PNG with
 active?.btn?.classList.remove('on');active=e;e.btn.classList.add('on');src=c;W=c.width;H=c.height;box=[l,u,r-l+1,b-u+1];$('badge').textContent=e.n+'  /  '+W+' × '+H
 if(e.rig){const j=n=>e.rig.find(p=>p.name===n),norm=p=>[(p.x*W-l)/box[2],(p.y*H-u)/box[3]].map(v=>Math.max(0,Math.min(1,v)));const rs=norm(j('Right shoulder')),ls=norm(j('Left shoulder')),rh=norm(j('Right hip')),lh=norm(j('Left hip'));const neck=norm(j('Neck'));const cut=Math.max(.12,neck[1]-.045);C=[cut,Math.max(.08,Math.min(.34,(ls[0]-rs[0])/2)),(rh[1]+lh[1])/2];P=[[neck[0],cut],[neck[0],(cut+C[2])/2],rs,ls,rh,lh];const re=j('Right eye'),le=j('Left eye'),m=j('Mouth');const gap=Math.abs(le.x-re.x)*W;e.face=[re.x*W,re.y*H,le.x*W,le.y*H,m.x*W,m.y*H,Math.max(18,gap*1.65),Math.max(5,gap*.36)];build()}else if(e.state){P=e.state.P;C=e.state.C;build()}else fit()
 }
-function fit(){if(!src)return
+document.getElementById('smartFit').onclick=()=>fit(true);
+function fit(smart=false){if(!src)return
 let [x,y,w,h]=box,d=src.getContext('2d').getImageData(x,y,w,h).data
 function span(v){let a=0,b=w-1,i=4*Math.floor(h*v)*w;while(a<b&&d[i+4*a+3]<100)a++;while(b>a&&d[i+4*b+3]<100)b--;return (b-a)/w}
 let neck=.26,min=2;for(let j=21;j<=36;j++){let s=span(j/100);if(s<min){neck=j/100;min=s}}
 let hip=.61;for(let j=54;j<81;j++){if(d[4*(Math.floor(h*j/100)*w+Math.floor(w/2))+3]<60){hip=j/100-.02;break}}
 let arm=Math.min(.24,Math.max(.145,span(neck+.099)*.38))
 C=[neck,arm,hip];let preset={'Sid':[.25,.16,.583],'Artist':[.32,.136,.755],'Mascot':[.317,.175,.78],'Studio-Host':[.29,.155,.615],'Newsreader':[.266,.14,.592],'Showman':[.303,.16,.59],'Showman-Jumper-Variant':[.31,.16,.588],'Grey-Officer':[.245,.21,.58],'Tan-Officer':[.262,.21,.596],'Licensing-Boss':[.302,.17,.624]}
-if(Object.hasOwn(preset,active.n))C=preset[active.n]
+if(!smart&&Object.hasOwn(preset,active.n))C=preset[active.n]
+if(smart){let rows=[];for(let j=0;j<h;j++){let runs=[],start=-1;for(let i=0;i<=w;i++){let on=i<w&&d[4*(j*w+i)+3]>100;if(on&&start<0)start=i;if(!on&&start>=0){if(i-start>w*.035)runs.push([start,i]);start=-1}}rows.push(runs)}let best=-Infinity;for(let j= Math.floor(h*.48);j<h*.86;j++){let good=0;for(let k=j;k<Math.min(h,j+Math.round(h*.045));k++){let rr=rows[k];if(rr.some(q=>q[1]<w*.51)&&rr.some(q=>q[0]>w*.49)&&!rr.some(q=>q[0]<w*.5&&q[1]>w*.5))good++}if(good>=h*.035){C[2]=Math.max(.45,j/h-.035);break}}}
 let [a,s,f]=C;P=[[.5,a],[.5,(a+f)/2],[.5-s,a+.074],[.5+s,a+.074],[.39,f],[.61,f]];build()}
 function part(x,y,c){if(y<c[0])return 0;if(Math.abs(x-.5)>c[1]&&y<c[0]+.045)return 1
 let side=x<.5?0:1,edge=c[1]+Math.max(0,y-c[0]-.14)*.34
