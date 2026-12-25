@@ -206,10 +206,12 @@ class Page(h.BaseHTTPRequestHandler):
     if not puppet_export.compatible_layout(original,fitted,allow_geometry=preserve):raise ValueError('Fitted layout differs from master')
     report('[layout] native master layer identities and hierarchy retained; '+('source bounds retained' if preserve else 'master bounds retained'))
     if self.path=='/rig-preview':
+     if preserve and not exact:
+      puppet_export.export_puppet(master,fitted,allow_geometry=True,retarget_geometry=True,report=report)
      report('[preview] fitted resting pose, not an Adobe animation test')
      return self.send(fit_layers.preview(fitted),'image/png')
-    result=puppet_export.export_puppet(master,fitted,allow_geometry=preserve)
-    report('[success] puppet bytes=',len(result),'native rig archive entries preserved')
+    result=puppet_export.export_puppet(master,fitted,allow_geometry=preserve,retarget_geometry=preserve,report=report)
+    report('[success] puppet bytes=',len(result),'native geometry remapped' if preserve and not exact else 'native rig archive entries preserved')
     return self.send(result,'application/octet-stream')
    except (ValueError,zipfile.BadZipFile,RuntimeError,OSError,struct.error) as e:
     line='[conversion error] '+str(e);print(line,flush=True)

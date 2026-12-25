@@ -421,7 +421,7 @@ def preserve_proportions(master, artwork, report):
     channels=struct.unpack(">H",mh[12:14])[0]
     composite=b"\0\0"+b"".join(p.tobytes() for p in canvas.split()[:channels])
     report("Preserve proportions: no resizing, shoulder trimming or limb pixel changes")
-    report("WARNING: master handle coordinates are unchanged; check shoulders, elbows, wrists, legs and facial motion in Adobe")
+    report("Source geometry ready for native attachment remapping; test movement in Adobe")
     return rebuild(master,targets,composite)
 
 

@@ -63,7 +63,7 @@ def main(source, template):
         if name!="face background":
             assert rec["pixels"]==src[name]["pixels"], name
     assert fit.neutral_canvas(output).tobytes()==source_preview.tobytes()
-    assert any("handle coordinates are unchanged" in line for line in messages)
+    assert any("native attachment remapping" in line for line in messages)
     try:
         puppet.export_puppet(template,output)
     except ValueError:
@@ -75,6 +75,39 @@ def main(source, template):
         for name in a.namelist():
             if not name.lower().endswith(".psd"): assert a.read(name)==b.read(name), name
     print("preserve PASS: exact resting image, all source bounds and limb/mouth channels retained")
+
+    # Retargeted mode must preserve pixels while updating the exact native
+    # Skin and Puppet graph; strict/fallback modes above remain unchanged.
+    import rig_geometry as native
+    import re
+    result=puppet.export_puppet(template,output,allow_geometry=True,retarget_geometry=True)
+    assert fit.neutral_canvas(puppet.master_artwork(result)).tobytes()==source_preview.tobytes()
+    with zipfile.ZipFile(io.BytesIO(template)) as a, zipfile.ZipFile(io.BytesIO(result)) as b:
+        rope=next(name for name in a.namelist() if name.endswith("/projectdata.rope"))
+        assert a.read(rope)!=b.read(rope) and b.testzip() is None
+        records=native.read_frames(b.read(rope))
+        objects={r[3]:r for r in records if r[3] is not None}
+        for rec in records:
+            if rec[1]==0 and rec[2]==2:
+                pos=0
+                while pos<len(rec[4]):
+                    end=rec[4].index(b"\0",pos)+1
+                    assert rec[4][end:end+20] in objects
+                    pos=end+20
+            if rec[1]==0 and rec[2]==1:
+                for digest in re.findall(rb"(?m)^(?:tree|parent) ([0-9a-f]{40})$",rec[4]):
+                    assert bytes.fromhex(digest.decode()) in objects
+        assert records[-1][4][-20:] in objects
+        new,_,_=native.geometries(output)
+        skin=next(r[4].decode() for r in records if r[1:3]==(0,3) and r[4].startswith(b"Skin{"))
+        # Every Skin cache rectangle must equal its updated source geometry.
+        for m in native.BOUNDS.finditer(skin):
+            t,l,bottom,right=new[native.key(m[9])]
+            assert tuple(float(m[i]) for i in (4,5,6,7))==(bottom-t+2,l-1,t-1,right-l+2)
+        mouth=next(r[4].decode() for r in records if r[1:3]==(0,3) and r[4].startswith(b"Puppet{") and re.search(rb'_originatingSkinPPath0 = PPath\{\s*p = "[^"]+/Mouth"',r[4]))
+        expected=tuple(-v for v in native.center(new["mouth"]))
+        assert all(tuple(float(m[i]) for i in (3,4))==expected for m in native.POSITION.finditer(mouth))
+    print("native retarget PASS: source image, cached bounds, mouth matrices and object references")
 
 if __name__=="__main__":
     main(*(Path(p).read_bytes() for p in sys.argv[1:]))

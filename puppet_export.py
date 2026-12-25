@@ -59,7 +59,7 @@ def compatible_layout(master, artwork, allow_geometry=False):
             if not (0<=t<b<=height and 0<=l<r<=width): return False
     return True
 
-def export_puppet(template, artwork, allow_geometry=False):
+def export_puppet(template, artwork, allow_geometry=False, retarget_geometry=False, report=None):
     with zipfile.ZipFile(io.BytesIO(template)) as source:
         entries=source.infolist()
         if len(entries)>1000 or sum(i.file_size for i in entries)>200_000_000:
@@ -70,13 +70,28 @@ def export_puppet(template, artwork, allow_geometry=False):
         psds=[i.filename for i in entries if i.filename.lower().endswith(".psd")]
         if len(psds)!=1 or not any(i.filename.endswith("/projectdata.rope") for i in entries):
             raise ValueError("Expected a single-artwork Adobe puppet")
-        if not compatible_layout(source.read(psds[0]),artwork,allow_geometry):
+        master=source.read(psds[0])
+        if not compatible_layout(master,artwork,allow_geometry):
             raise ValueError("Artwork layout differs from master: layer names, bounds, hierarchy and canvas must match")
+        replacements={psds[0]:artwork}
+        if retarget_geometry and layout(master)!=layout(artwork):
+            import rig_geometry
+            ropes=[i.filename for i in entries if i.filename.endswith("/projectdata.rope")]
+            if len(ropes)!=1:raise ValueError("Expected one native project log")
+            replacements[ropes[0]],mapping=rig_geometry.rewrite_rope(source.read(ropes[0]),master,artwork,report or (lambda *args:None))
+            # Update a loose ref only when it refers to an object rehashed
+            # by the native log. All unrelated entries remain byte-identical.
+            for i in entries:
+                if "/refs/" in i.filename and i.file_size==41:
+                    ref=source.read(i)
+                    try:old=bytes.fromhex(ref.strip().decode("ascii"))
+                    except (UnicodeError,ValueError):continue
+                    if old in mapping:replacements[i.filename]=mapping[old].hex().encode()+b"\n"
         out=io.BytesIO()
         with zipfile.ZipFile(out,"w") as dest:
             dest.comment=source.comment
             for i in entries:
-                dest.writestr(i,artwork if i.filename==psds[0] else source.read(i))
+                dest.writestr(i,replacements[i.filename] if i.filename in replacements else source.read(i))
         return out.getvalue()
 
 def master_artwork(template):

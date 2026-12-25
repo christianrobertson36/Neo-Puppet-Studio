@@ -10,10 +10,10 @@
 <section id="setup" hidden><p>One-time setup: select the working Adobe puppet you tested.</p><input id="master" type="file" accept=".puppet"><button id="install">Install Master Rig</button></section>
 <fieldset><legend>Character artwork</legend>
 <label>External or Studio-generated PSD<input id="art" type="file" accept=".psd"></label>
-<label id="fitLabel" hidden>Fit profile <select id="fit"><option value="preserve">Preserve Original Proportions (experimental)</option><option value="standard">Standard (fixed master bounds)</option><option value="proportional">Proportional</option><option value="anchored">Anchored</option><option value="shared">Shared (experimental)</option></select></label>
+<label id="fitLabel" hidden>Fit profile <select id="fit"><option value="preserve">Preserve Original Proportions (retarget rig)</option><option value="standard">Standard (fixed master bounds)</option><option value="proportional">Proportional</option><option value="anchored">Anchored</option><option value="shared">Shared (experimental)</option></select></label>
 <div class="row"><button id="raw" class="secondary">Preview source PSD</button><button id="fitted" class="secondary" hidden>Preview fitted PSD</button><button id="go" hidden>Export Rigged Puppet</button></div>
 <div class="previews"><figure id="rawPanel" hidden><figcaption>Source · resting pose</figcaption><img id="rawImage" alt="Source PSD resting pose"></figure><figure id="fittedPanel" hidden><figcaption>Fitted · resting pose</figcaption><img id="fittedImage" alt="Fitted PSD resting pose"></figure></div>
-<p>Previews show artwork, not Adobe motion. Preserve Original Proportions keeps the source artwork intact, but changes the layer bounds. Test the existing arm, leg and facial handles in Adobe; use Standard to fall back to the original master bounds.</p>
+<p>Previews show artwork, not Adobe motion. Preserve Original Proportions keeps the source artwork intact and remaps the native attachment coordinates. Test movement and lip-sync in Adobe; Standard remains available as a fallback.</p>
 </fieldset>
 <p id="status" role="status"></p>
 <fieldset><legend>Conversion diagnostics</legend><div class="row"><button id="copy" class="secondary">Copy log</button><button id="clear" class="secondary">Clear</button><span id="copyStatus" role="status"></span></div><label for="log">Source, master and fitted layer bounds, alpha and conversion results</label><textarea id="log" rows="13" readonly></textarea></fieldset>
@@ -40,7 +40,7 @@ el('art').onchange=()=>{resetPreview('raw');resetPreview('fitted');log.value='';
 el('fit').onchange=()=>resetPreview('fitted');
 el('raw').onclick=()=>operation(async()=>{show('raw',await (await send('/psd-preview',file())).blob());msg.textContent='Source preview ready.'});
 el('fitted').onclick=()=>operation(async()=>{show('fitted',await (await send('/rig-preview',file())).blob());msg.textContent='Fitted preview ready. Compare it with the source.'});
-el('go').onclick=()=>operation(async()=>{const f=file(),r=await send('/rig-export-stored',f);const url=URL.createObjectURL(await r.blob());const a=document.createElement('a');a.href=url;a.download=f.name.replace(/\.psd$/i,'')+(el('fit').value==='preserve'?'-preserved.puppet':'-rigged.puppet');a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);msg.textContent='Exported. Import as a new puppet in Adobe to test movement.'});
+el('go').onclick=()=>operation(async()=>{const f=file(),r=await send('/rig-export-stored',f);const url=URL.createObjectURL(await r.blob());const a=document.createElement('a');a.href=url;a.download=f.name.replace(/\.psd$/i,'')+(el('fit').value==='preserve'?'-retargeted.puppet':'-rigged.puppet');a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);msg.textContent='Exported. Import as a new puppet in Adobe to test movement.'});
 el('clear').onclick=()=>{log.value='';el('copyStatus').textContent=''};
 el('copy').onclick=async()=>{try{if(navigator.clipboard&&window.isSecureContext)await navigator.clipboard.writeText(log.value);else{log.focus();log.select();if(!document.execCommand('copy'))throw Error('Copy unavailable')}el('copyStatus').textContent='Copied'}catch{log.focus();log.select();el('copyStatus').textContent='Press Ctrl+C to copy selected log.'}};
 refresh().catch(e=>msg.textContent=e.message);
