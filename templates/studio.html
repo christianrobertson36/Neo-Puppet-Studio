@@ -3,7 +3,7 @@
 *{box-sizing:border-box}body{margin:0;background:#12151b;color:#f5f5fa;font:14px system-ui}header,footer,.row{display:flex;align-items:center;gap:12px}header,footer{padding:14px 22px;background:#1c2029}header{border-bottom:1px solid #333945}strong{font-size:19px}b{color:#b7f574}small,h4{color:#9ca8bc;font:600 11px system-ui;letter-spacing:1.4px;text-transform:uppercase}h4{margin:10px 0 16px}button,select,.btn{background:#303744;color:white;padding:11px 14px;border:1px solid #444e5d;font:bold 13px system-ui;border-radius:9px;cursor:pointer}button:hover,.btn:hover{border-color:#b7f574}button.on,.primary{background:#b7f574;color:#182112;border-color:#b7f574}main{display:grid;grid-template-columns:210px 1fr 245px;height:calc(100dvh - 144px);min-height:500px}aside{background:#191d25;padding:16px;overflow:auto}section{position:relative;background:radial-gradient(#39404e 1px,transparent 1px) center/20px 20px;overflow:hidden}canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}#cast button{display:flex;text-align:left;align-items:center;width:100%;margin-bottom:6px;padding:5px;gap:9px;background:#222833;border-color:transparent}#cast button.on{border-color:#b7f574;color:#c5fc91;background:#29372c}img{width:44px;height:48px;object-fit:cover;object-position:top;border-radius:6px;background:#464958}p{color:#acb7c9;line-height:1.55;font-size:13px}input{accent-color:#b7f574;width:100%}aside label{display:block;margin:14px 0}aside button,aside select{width:100%;margin-bottom:8px}hr{border:0;border-top:1px solid #333945;margin:19px 0}footer{flex-wrap:wrap}#status{margin-left:auto;color:#bdc8db}#badge{position:absolute;top:15px;left:15px;background:#141821cf;padding:8px;border-radius:6px;pointer-events:none}header span{margin-left:auto}#cast:empty:before{content:'Import front-facing transparent PNGs. Your cast stays in this browser.'}
 @media(max-width:800px){main{display:flex;flex-direction:column;height:auto}section{height:62vh;flex:none}#cast{display:flex;gap:5px;overflow:auto}#cast button{min-width:130px}header{flex-wrap:wrap}aside{overflow:visible}footer{position:sticky;bottom:0}#status{display:none}}
 </style>
-<header><strong><b>◈ NEO</b> Puppet Studio</strong><small>02 / Voice &amp; face</small><span></span><a style="background:#c1fa89;color:#111;padding:9px;border-radius:8px" href="/director">Director 2.0</a><button class=primary id=henter>Sid HD</button><button id=roomOpen>Christmas room</button><a href="/christmas" style="color:#b7f574">Scene Builder 1.2</a><button id=denter>Sid 3D</button><label class=btn>＋ Import PNG<input hidden type=file id=files accept="image/png" multiple></label><button id=rigExporter class=primary>Create Rigged Puppet</button><button id=exporter class=primary>↓ Export PSD</button></header>
+<header><strong><b>◈ NEO</b> Puppet Studio</strong><small>02 / Voice &amp; face</small><span></span><a style="background:#c1fa89;color:#111;padding:9px;border-radius:8px" href="/director">Director 2.0</a><button class=primary id=henter>Sid HD</button><button id=roomOpen>Christmas room</button><a href="/christmas" style="color:#b7f574">Scene Builder 1.2</a><button id=denter>Sid 3D</button><label class=btn>＋ Import PNG<input hidden type=file id=files accept="image/png" multiple></label><button id=fitPreview>Export preview</button><button id=rigExporter class=primary>Create Rigged Puppet</button><button id=exporter class=primary>↓ Export PSD</button></header>
 <main><aside><h4>Character library</h4><div id=cast></div></aside><section><canvas id=view></canvas><div id=badge>Front view</div></section>
 <aside><h4>Voice &amp; face</h4>
 <label class=btn style="text-align:center;margin:5px 0">＋ Add audio or video<input hidden type=file id=song accept="audio/*,video/mp4,video/webm"></label>
@@ -123,6 +123,21 @@ end();shapes.forEach((n,i)=>art(n,patches.mouth[i],i!==0));layer('Mouth',-1,1);l
 let a=blob(u(-rec.length),...rec,...data)
 return blob(s('8BPS'),u(1),new Uint8Array(6),u(4),d(h),d(w),u(8),u(3),d(0),d(0),block(blob(block(a),d(0))),u(0),...channels(raw,[0,1,2,3]))}
 $('exporter').onclick=()=>{if(src){download(psd(W,H,layers.slice(),src.getContext('2d').getImageData(0,0,W,H).data,active.n),'.psd');info('PSD exported · pivots saved in project only')}}
+$('fitPreview').onclick=async()=>{
+ if(!src)return info('Select a character first');
+ const button=$('fitPreview');button.disabled=true;
+ try{
+ const artwork=psd(W,H,layers.slice(),src.getContext('2d').getImageData(0,0,W,H).data,active.n);
+ const response=await fetch('/rig-preview',{method:'POST',headers:{'X-Neo':'studio','Content-Type':'application/octet-stream'},body:artwork});
+ if(!response.ok)throw Error(await response.text());
+ const url=URL.createObjectURL(await response.blob());
+ const dialog=document.createElement('dialog');dialog.style.cssText='background:#171b24;color:white;border:1px solid #536074;border-radius:12px;max-width:90vw;max-height:90vh;padding:16px';
+ const title=document.createElement('h3');title.textContent='Fitted artwork — neutral pose';
+ const img=document.createElement('img');img.src=url;img.style.cssText='display:block;max-height:72vh;max-width:80vw;object-fit:contain;background:#333';
+ const close=document.createElement('button');close.textContent='Close preview';close.onclick=()=>dialog.close();
+ dialog.append(title,img,close);document.body.append(dialog);dialog.onclose=()=>{URL.revokeObjectURL(url);dialog.remove()};dialog.showModal();
+ }catch(e){info(e.message)}finally{button.disabled=false}
+};
 $('rigExporter').onclick=async()=>{
  if(!src){info('Select a character first');return}
  const button=$('rigExporter');button.disabled=true;
