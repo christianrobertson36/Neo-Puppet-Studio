@@ -42,7 +42,7 @@ def inspect(template):
         ropes=[n for n in z.namelist() if n.endswith("/projectdata.rope")]
         if len(ropes)!=1:raise ValueError("Expected one native project log")
         puppets=active_puppets(z.read(ropes[0]))
-    top=[(p,t) for p,t in puppets if p.startswith("/ProjectItems/") and p.count("/")==2]
+    top=puppets  # Walk may be bound to a nested puppet, as in Adobe Jet.
     behaviors=sorted(set(re.findall(r'_behaviorPPath = PPath\{\s*p = "/\$Behaviors/([^"]+)"', "\n".join(t for _,t in top))))
     tags=sorted(set(re.findall(r'\["Adobe\.Walk\.([^"]+)"\]\s*=',"\n".join(t for _,t in puppets))))
     # Report PSD view groups separately from tags; head-only groups do not establish body walking.
@@ -67,8 +67,13 @@ def inspect(template):
         if side+"Knee" not in tags:missing.append(side+" knee")
         if side+"Ankle" not in tags and side+"Heel" not in tags:missing.append(side+" ankle or heel")
     walk=any(re.fullmatch(r"Adobe\.Walk\d*\.js",name,re.I) for name in behaviors)
+    walk_owners=[]
+    for path,body in puppets:
+        for match in re.finditer(r'_behaviorPPath = PPath\{\s*p = "/\$Behaviors/Adobe\.Walk\d*\.js",\s*\},\s*_sparseParams = \{(.*?)\n\s*\},\s*_uiName',body,re.S):
+            params=dict(re.findall(r'(\w+) = \{\s*value = ([-\d.]+),',match[1]))
+            walk_owners.append({"path":path,"parameters":params})
     profile_names={a["name"].lower() for a in angle_groups if a["has_both_leg_layers"]}
     two_profiles=bool(profile_names & {"left profile","left quarter"}) and bool(profile_names & {"right profile","right quarter"})
     return {"walk_behavior":walk,"behaviors":behaviors,"walk_tags":tags,"missing_leg_tags":missing,"view_groups":angle_groups,
             "two_body_views_detected":two_profiles,"candidate":walk and not missing and two_profiles,
-            "note":"Structural inspection only. Confirm each view's handles, tags, keyboard Start setting and walking in Adobe."}
+            "walk_owners":walk_owners,"note":"Structural inspection only. "+("Native Walk detected without two directional body groups; single-view walking is possible. " if walk and not two_profiles else "")+"Confirm handles, keyboard Start and movement in Adobe. "+str(walk_owners)}
