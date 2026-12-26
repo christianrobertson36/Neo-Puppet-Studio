@@ -23,27 +23,39 @@ let src,W,H,box,P,C,layers=[],active='',mode=1,playing=false,drag=-1,scale,ox,oy
 const info=t=>$('status').textContent=t
 function canvas(w,h){let c=document.createElement('canvas');c.width=w;c.height=h;return c}
 function add(n,url,state){let btn=document.createElement('button'),img=new Image();img.src=url;btn.append(img,document.createTextNode(n.replaceAll('-',' ')));$('cast').append(btn);let entry={n,url,state,btn,img};btn.onclick=()=>choose(entry);library[n]=entry;return entry}
-function plainCut(d,w,h){
+function plainCut(d,w,h,automatic=false){
+ // Only erase edge-connected pixels matching the corner colour.
  let p=[0,w-1,w*(h-1),w*h-1],near=i=>Math.max(...[0,1,2].map(c=>Math.abs(d[i*4+c]-d[c])))<27
- if(!p.every(near)||!confirm('This PNG has no transparent background. Try removing the plain edge colour on a copy? Check the result before preparing.'))return false
- let q=new Int32Array(w*h),n=0,j=0
- function visit(i){if(d[i*4+3]&&near(i)){d[i*4+3]=0;q[n++]=i}}
- for(let i of p)visit(i)
+ if(!p.every(near))return false
+ if(automatic){if(!p.every(i=>[0,1,2].every(c=>d[i*4+c]>=230)))return false}
+ else if(!confirm('This PNG has no transparent background. Try removing the plain edge colour on a copy? Check the result before preparing.'))return false
+ let q=new Int32Array(w*h),seen=new Uint8Array(w*h),n=0,j=0
+ function visit(i){if(!seen[i]&&d[i*4+3]&&near(i)){seen[i]=1;q[n++]=i}}
+ // Seed the entire perimeter to remove disconnected white edge regions.
+ for(let x=0;x<w;x++){visit(x);visit((h-1)*w+x)}
+ for(let y=0;y<h;y++){visit(y*w);visit(y*w+w-1)}
  while(j<n){let i=q[j++];if(i%w)visit(i-1);if(i%w<w-1)visit(i+1);if(i>=w)visit(i-w);if(i+w<w*h)visit(i+w)}
- return n>w*h*.03&&n<w*h*.95
+ if(n<=w*h*.03||n>=w*h*.95)return false
+ for(let i=0;i<n;i++)d[q[i]*4+3]=0
+ return true
 }
 async function choose(e){
 let t=++token;try{await e.img.decode()}catch{return info('Invalid image')};if(t!==token)return
 let im=e.img,k=Math.min(1,2048/Math.max(im.naturalWidth,im.naturalHeight)),c=canvas(Math.round(im.naturalWidth*k),Math.round(im.naturalHeight*k)),g=c.getContext('2d');g.drawImage(im,0,0,c.width,c.height)
-let imageData=g.getImageData(0,0,c.width,c.height),d=imageData.data;if(!d.some((v,i)=>i%4===3&&v<80)&&plainCut(d,c.width,c.height))g.putImageData(imageData,0,0);// Ignore disconnected background specks when computing character geometry.
+let imageData=g.getImageData(0,0,c.width,c.height),d=imageData.data,autoCut=false;
+if(!d.some((v,i)=>i%4===3&&v<80)){
+ if(e.generatedView){autoCut=plainCut(d,c.width,c.height,true);if(autoCut)g.putImageData(imageData,0,0)}
+ else if(plainCut(d,c.width,c.height))g.putImageData(imageData,0,0)
+}// Ignore disconnected background specks when computing character geometry.
 const cw=c.width,ch=c.height,seen=new Uint8Array(cw*ch),queue=new Int32Array(cw*ch);let largest=[];
 for(let i=0;i<seen.length;i++){if(seen[i]||d[i*4+3]<80)continue;let n=1,j=0;queue[0]=i;seen[i]=1;while(j<n){let p=queue[j++];for(const q of [p%cw?p-1:-1,p%cw<cw-1?p+1:-1,p-cw,p+cw])if(q>=0&&q<seen.length&&!seen[q]&&d[q*4+3]>=80){seen[q]=1;queue[n++]=q}}if(n>largest.length)largest=queue.slice(0,n)}
 if(largest.length){const keep=new Uint8Array(seen.length);for(const p of largest)keep[p]=1;for(let i=0;i<keep.length;i++)if(!keep[i]&&d[i*4+3]>=80)d[i*4+3]=0;g.putImageData(imageData,0,0)}
 let l=c.width,r=0,u=c.height,b=0,clear=0
 for(let i=3,j=0;i<d.length;i+=4,j++){if(d[i]<80){clear++;continue}let x=j%c.width,y=Math.floor(j/c.width);l=Math.min(x,l);r=Math.max(x,r);u=Math.min(u,y);b=Math.max(b,y)}
-if(clear<c.width*c.height*.03||r-l<25||b-u<25)return info('Use a cutout PNG with transparent background')
+if(clear<c.width*c.height*.03||r-l<25||b-u<25)return info(e.generatedView?'Generated view background could not be safely removed. Import a transparent cutout PNG.':'Use a cutout PNG with transparent background')
 active?.btn?.classList.remove('on');active=e;e.btn.classList.add('on');src=c;W=c.width;H=c.height;box=[l,u,r-l+1,b-u+1];$('badge').textContent=e.n+'  /  '+W+' × '+H
 if(e.rig){const j=n=>e.rig.find(p=>p.name===n),norm=p=>[(p.x*W-l)/box[2],(p.y*H-u)/box[3]].map(v=>Math.max(0,Math.min(1,v)));const rs=norm(j('Right shoulder')),ls=norm(j('Left shoulder')),rh=norm(j('Right hip')),lh=norm(j('Left hip'));const neck=norm(j('Neck'));const cut=Math.max(.12,neck[1]-.045);C=[cut,Math.max(.08,Math.min(.34,(ls[0]-rs[0])/2)),(rh[1]+lh[1])/2];P=[[neck[0],cut],[neck[0],(cut+C[2])/2],rs,ls,rh,lh];const re=j('Right eye'),le=j('Left eye'),m=j('Mouth');const gap=Math.abs(le.x-re.x)*W;e.face=[re.x*W,re.y*H,le.x*W,le.y*H,m.x*W,m.y*H,Math.max(18,gap*1.65),Math.max(5,gap*.36)];build()}else if(e.state){P=e.state.P;C=e.state.C;build()}else fit()
+if(autoCut)info('White background removed on a copy · check the character edges before preparing')
 }
 document.getElementById('smartFit').onclick=()=>fit(true);
 function fit(smart=false){if(!src)return
@@ -335,7 +347,7 @@ db.onsuccess=()=>{
 let req=db.result.transaction('cast').objectStore('cast').openCursor()
 req.onsuccess=()=>{let c=req.result;if(!c)return;if(!Object.hasOwn(library,c.key)){let item=add(c.key,URL.createObjectURL(c.value));item.builtin=true;if(token===0||c.key==='Sid')choose(item)}c.continue()}}
 $('files').addEventListener('input',e=>{if(db.readyState==='done'&&db.result){let store=db.result.transaction('cast','readwrite').objectStore('cast');for(let f of e.target.files)if(f.type==='image/png')store.put(f,f.name.slice(0,-4))}})
-if(new URLSearchParams(location.search).get('rig')==='1'){(async()=>{try{const db=await new Promise((resolve,reject)=>{const q=indexedDB.open('neo-rig-transfer',1);q.onupgradeneeded=()=>q.result.createObjectStore('rig');q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);});const data=await new Promise((resolve,reject)=>{const q=db.transaction('rig').objectStore('rig').get('current');q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);});db.close();if(!data||!Array.isArray(data.joints)||!String(data.url).startsWith('data:image/png;base64,'))throw Error('No rig transfer');const item=add(data.name||'Auto Rig',data.url);item.rig=data.joints;await choose(item);}catch(e){info('Rig transfer failed: '+e.message);}})();}
+if(new URLSearchParams(location.search).get('rig')==='1'){(async()=>{try{const db=await new Promise((resolve,reject)=>{const q=indexedDB.open('neo-rig-transfer',1);q.onupgradeneeded=()=>q.result.createObjectStore('rig');q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);});const data=await new Promise((resolve,reject)=>{const q=db.transaction('rig').objectStore('rig').get('current');q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);});db.close();if(!data||!Array.isArray(data.joints)||!String(data.url).startsWith('data:image/png;base64,'))throw Error('No rig transfer');const item=add(data.name||'Auto Rig',data.url);item.rig=data.joints;item.generatedView=/^view-(front|three-quarter|side|rear-quarter|back)$/.test(data.generatedView||'');await choose(item);}catch(e){info('Rig transfer failed: '+e.message);}})();}
 </script><style>
 #sid3{position:fixed;inset:0;background:#161922;z-index:50;display:grid;grid-template-rows:auto 1fr auto}
 #sid3[hidden]{display:none}
