@@ -68,6 +68,9 @@ async function checkWalk(file){
    'Native Walk behaviour: '+(data.walk_behavior?'Present':'Missing'),
    'Walk owner/settings: '+JSON.stringify(data.walk_owners||[]),
    'Walk handle tags: '+(data.walk_tags.join(', ')||'None'),
+   'Walk handle owners: '+(data.walk_anatomy||[]).map(a=>a.path.split(' Parts/').pop()+': '+a.tags.join(', ')).join(' | '),
+   'Native trigger groups: '+((data.trigger_groups||[]).map(g=>g.name+' — '+g.triggers.map(t=>t.key+': '+t.name+' ('+t.targets.length+' targets)').join(', ')).join(' | ')||'None'),
+   'Unresolved trigger references: '+((data.unresolved_trigger_references||[]).join(', ')||'None detected'),
    'Additional leg tags to review: '+(data.missing_leg_tags.join(', ')||'None detected'),
    'Body view groups with both legs: '+(data.view_groups.filter(v=>v.has_both_leg_layers).map(v=>v.name).join(', ')||'None'),
    data.note

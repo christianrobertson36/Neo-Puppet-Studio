@@ -36,6 +36,45 @@ def active_puppets(rope):
     if not found:raise ValueError("No active native puppet objects")
     return found
 
+def authored_structure(puppets):
+    """Report authored controls and their actual layer binding targets."""
+    targets={}
+    groups=[]
+    anatomy=[]
+    for path,body in puppets:
+        tags=sorted(set(re.findall(r'\["Adobe\.Walk\.([^"]+)"\]\s*=',body)))
+        if tags:anatomy.append({"path":path,"tags":tags})
+        for binding in re.finditer(r'(?ms)^\t{4}v = (?:SkinBinding|PuppetBinding)\{\n.*?^\t{4}\},',body):
+            match=re.search(r'_ppath = PPath\{\s*p = "([^"]+)"',binding[0])
+            trigger_block=re.search(r'_tTriggers = \{(.*?)^\s*\},',binding[0],re.M|re.S)
+            if match and trigger_block:
+                for ref in re.findall(r'\["([^"]+)"\]\s*=\s*true',trigger_block[1]):
+                    targets.setdefault(ref,[]).append({"owner":path,"layer":match[1]})
+        for group in re.finditer(r'(?ms)^\t{5}id = "([^"]+)",\n\t{5}v = TriggerGroup\{\n(.*?)^\t{5}\},',body):
+            # Trigger IDs are local to their parent group.
+            def field(text,name):
+                m=re.search(r'^\t+_'+name+r' = "([^"]*)",',text,re.M)
+                return m[1] if m else None
+            gtext=group[2]
+            name=re.search(r'(?m)^\t{6}_sUiName = "([^"]*)",',gtext)
+            default=re.search(r'_defaultTriggerID = "([^"]*)"',gtext)
+            entries=[]
+            for trigger in re.finditer(r'(?ms)^\t{9}id = "([^"]+)",\n\t{9}v = Trigger\{\n(.*?)^\t{9}\},',gtext):
+                tid,ttext=trigger.groups()
+                key=field(ttext,'triggerKey')
+                latch=re.search(r'_triggerLatch = (\d+)',ttext)
+                entries.append({"id":tid,"name":field(ttext,'sUiName'),"key":key,
+                                "latch":int(latch[1]) if latch else None})
+            groups.append({"owner":path,"id":group[1],"name":name[1] if name else group[1],
+                           "default":default[1] if default else None,"triggers":entries})
+    known=set()
+    for group in groups:
+        for trigger in group["triggers"]:
+            key=group["id"]+"/"+trigger["id"];known.add(key)
+            trigger["targets"]=targets.get(key,[])
+    return {"walk_anatomy":anatomy,"trigger_groups":groups,
+            "unresolved_trigger_references":sorted(set(targets)-known)}
+
 def inspect(template):
     artwork=puppet_export.master_artwork(template)
     with zipfile.ZipFile(io.BytesIO(template)) as z:
@@ -74,6 +113,6 @@ def inspect(template):
             walk_owners.append({"path":path,"parameters":params})
     profile_names={a["name"].lower() for a in angle_groups if a["has_both_leg_layers"]}
     two_profiles=bool(profile_names & {"left profile","left quarter"}) and bool(profile_names & {"right profile","right quarter"})
-    return {"walk_behavior":walk,"behaviors":behaviors,"walk_tags":tags,"missing_leg_tags":missing,"view_groups":angle_groups,
+    return {**authored_structure(puppets),"walk_behavior":walk,"behaviors":behaviors,"walk_tags":tags,"missing_leg_tags":missing,"view_groups":angle_groups,
             "two_body_views_detected":two_profiles,"candidate":walk and not missing and two_profiles,
             "walk_owners":walk_owners,"note":"Structural inspection only. "+("Native Walk detected without two directional body groups; single-view walking is possible. " if walk and not two_profiles else "")+"Confirm handles, keyboard Start and movement in Adobe. "+str(walk_owners)}
