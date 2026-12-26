@@ -11,6 +11,7 @@
 <fieldset><legend>Character artwork</legend>
 <label>External or Studio-generated PSD<input id="art" type="file" accept=".psd"></label>
 <label id="fitLabel" hidden>Fit profile <select id="fit"><option value="preserve-seams">Preserve Original Proportions (smooth seams)</option><option value="preserve">Preserve Original Proportions (retarget rig)</option><option value="standard">Standard (fixed master bounds)</option><option value="proportional">Proportional</option><option value="anchored">Anchored</option><option value="shared">Shared (experimental)</option></select></label>
+<label id="walkOption" hidden><input id="enableWalk" style="display:inline;margin:0 8px 0 0" type="checkbox"> Add native Walk (experimental · front view)</label>
 <div class="row"><button id="raw" class="secondary">Preview source PSD</button><button id="fitted" class="secondary" hidden>Preview fitted PSD</button><button id="go" hidden>Export Rigged Puppet</button></div>
 <div class="previews"><figure id="rawPanel" hidden><figcaption>Source · resting pose</figcaption><img id="rawImage" alt="Source PSD resting pose"></figure><figure id="fittedPanel" hidden><figcaption>Fitted · resting pose</figcaption><img id="fittedImage" alt="Fitted PSD resting pose"></figure></div>
 <p>Previews show artwork, not Adobe motion. Preserve Original Proportions keeps the source artwork intact and remaps the native attachment coordinates. Smooth seams adds a narrow hidden overlap at shoulders and waist. Test movement and lip-sync in Adobe; Standard remains available as a fallback.</p>
@@ -29,11 +30,11 @@ const el=id=>document.getElementById(id),msg=el('status'),log=el('log');
 const buttons=['install','raw','fitted','go'];
 let ready=false;
 function append(s){log.value+=(log.value?'\n':'')+s;log.scrollTop=log.scrollHeight}
-function busy(on){for(const id of buttons)el(id).disabled=on;el('art').disabled=on;el('fit').disabled=on;el('master').disabled=on}
-async function refresh(){const r=await fetch('/rig-master-status');if(!r.ok)throw Error('Cannot check master');const s=await r.json();ready=s.ready;el('setup').hidden=ready;for(const id of ['fitLabel','fitted','go'])el(id).hidden=!ready;msg.textContent=ready?'Master checksum: '+s.sha256:'Select your approved master once, or preview an external PSD.'}
+function busy(on){for(const id of buttons)el(id).disabled=on;el('art').disabled=on;el('fit').disabled=on;el('master').disabled=on;el('enableWalk').disabled=on}
+async function refresh(){const r=await fetch('/rig-master-status');if(!r.ok)throw Error('Cannot check master');const s=await r.json();ready=s.ready;el('setup').hidden=ready;for(const id of ['fitLabel','fitted','go','walkOption'])el(id).hidden=!ready;msg.textContent=ready?'Master checksum: '+s.sha256:'Select your approved master once, or preview an external PSD.'}
 async function send(path,file){
  append('\n'+path+' · '+file.name+' · '+new Date().toLocaleString());
- const r=await fetch(path,{method:'POST',headers:{'X-Neo':'studio','Content-Type':'application/octet-stream','X-Neo-Fit':el('fit').value},body:file});
+ const r=await fetch(path,{method:'POST',headers:{'X-Neo':'studio','Content-Type':'application/octet-stream','X-Neo-Fit':el('fit').value,'X-Neo-Walk':el('enableWalk').checked&&path==='/rig-export-stored'?'front-experimental':'off'},body:file});
  const header=r.headers.get('X-Neo-Conversion-Log');if(header){try{append(JSON.parse(header).join('\n'))}catch{append(header)}}
  if(!r.ok)throw Error((await r.text()).replace(/<[^>]*>/g,' ').trim().slice(0,1500)||'HTTP '+r.status);
  return r
@@ -47,7 +48,7 @@ el('art').onchange=()=>{resetPreview('raw');resetPreview('fitted');log.value='';
 el('fit').onchange=()=>resetPreview('fitted');
 el('raw').onclick=()=>operation(async()=>{show('raw',await (await send('/psd-preview',file())).blob());msg.textContent='Source preview ready.'});
 el('fitted').onclick=()=>operation(async()=>{show('fitted',await (await send('/rig-preview',file())).blob());msg.textContent='Fitted preview ready. Compare it with the source.'});
-el('go').onclick=()=>operation(async()=>{const f=file(),r=await send('/rig-export-stored',f);const url=URL.createObjectURL(await r.blob());const a=document.createElement('a');a.href=url;a.download=f.name.replace(/\.psd$/i,'')+(el('fit').value==='preserve-seams'?'-seamless.puppet':el('fit').value==='preserve'?'-retargeted.puppet':'-rigged.puppet');a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);msg.textContent='Exported. Import as a new puppet in Adobe to test movement.'});
+el('go').onclick=()=>operation(async()=>{const f=file(),r=await send('/rig-export-stored',f);const url=URL.createObjectURL(await r.blob());const a=document.createElement('a');a.href=url;a.download=f.name.replace(/\.psd$/i,'')+(el('enableWalk').checked?'-native-walk.puppet':el('fit').value==='preserve-seams'?'-seamless.puppet':el('fit').value==='preserve'?'-retargeted.puppet':'-rigged.puppet');a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);msg.textContent=el('enableWalk').checked?'Experimental Walk export. Import separately in Adobe and test left/right arrow keys.':'Exported. Import as a new puppet in Adobe to test movement.'});
 el('clear').onclick=()=>{log.value='';el('copyStatus').textContent=''};
 el('copy').onclick=async()=>{try{if(navigator.clipboard&&window.isSecureContext)await navigator.clipboard.writeText(log.value);else{log.focus();log.select();if(!document.execCommand('copy'))throw Error('Copy unavailable')}el('copyStatus').textContent='Copied'}catch{log.focus();log.select();el('copyStatus').textContent='Press Ctrl+C to copy selected log.'}};
 async function checkWalk(file){
@@ -56,8 +57,9 @@ async function checkWalk(file){
   const response=await fetch(file?'/rig-walk-check':'/rig-walk-status',file?{method:'POST',headers:{'X-Neo':'studio','Content-Type':'application/octet-stream'},body:file}:undefined);
   const data=await response.json();if(!response.ok||data.error)throw Error(data.error||'Check failed');
   report.textContent=[
-   data.candidate?'Candidate structure detected — test it in Adobe':'Not yet a two-direction Walk master',
+   data.candidate?'Candidate structure detected — test it in Adobe':data.walk_behavior?'Native Walk detected — directional views not verified':'Not yet a Walk master',
    'Native Walk behaviour: '+(data.walk_behavior?'Present':'Missing'),
+   'Walk owner/settings: '+JSON.stringify(data.walk_owners||[]),
    'Walk handle tags: '+(data.walk_tags.join(', ')||'None'),
    'Additional leg tags to review: '+(data.missing_leg_tags.join(', ')||'None detected'),
    'Body view groups with both legs: '+(data.view_groups.filter(v=>v.has_both_leg_layers).map(v=>v.name).join(', ')||'None'),

@@ -1,5 +1,6 @@
 import comfy_client
 import native_walk
+import walk_upgrade
 from character_views import CharacterViews
 import puppet_export
 import fit_layers
@@ -242,7 +243,10 @@ class Page(h.BaseHTTPRequestHandler):
      report('[preview] fitted resting pose, not an Adobe animation test')
      return self.send(fit_layers.preview(fitted),'image/png')
     result=puppet_export.export_puppet(master,fitted,allow_geometry=preserve,retarget_geometry=preserve,report=report,handle_reference=references)
-    report('[success] puppet bytes=',len(result),'native geometry remapped' if preserve and not puppet_export.compatible_layout(original,fitted) else 'native rig archive entries preserved')
+    walk_enabled=self.headers.get('X-Neo-Walk')=='front-experimental'
+    if walk_enabled:
+     result=walk_upgrade.upgrade(result,report)
+    report('[success] puppet bytes=',len(result),'experimental native Walk added' if walk_enabled else 'native geometry remapped' if preserve and not puppet_export.compatible_layout(original,fitted) else 'native rig archive entries preserved')
     return self.send(result,'application/octet-stream')
    except (ValueError,zipfile.BadZipFile,RuntimeError,OSError,struct.error) as e:
     line='[conversion error] '+str(e);print(line,flush=True)
@@ -353,4 +357,3 @@ class Page(h.BaseHTTPRequestHandler):
 if __name__ == '__main__':
  character_views.resume()
  h.ThreadingHTTPServer(('0.0.0.0',int(os.environ.get('PORT','8080'))),Page).serve_forever()
-

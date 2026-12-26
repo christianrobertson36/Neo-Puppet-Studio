@@ -1,0 +1,185 @@
+"""Opt-in native single-front-view Walk experiment for the Neo rig family.
+
+Uses the existing left-leg rig as a geometric reference for the unrigged
+right leg; no reference-puppet artwork or identifiers are imported.
+"""
+import gzip
+import io
+import re
+import zipfile
+
+import fit_layers
+import native_walk
+import puppet_export
+import rig_geometry as rg
+
+EMPTY_BEHAVIORS = '\t_aBoundBehaviors = IDArray_001{\n\t\t_aIDArray = {\n\t\t},\n\t\t_lastID = 0,\n\t\t_sPrefix = "BB",\n\t},'
+WALK = '''\t_aBoundBehaviors = IDArray_001{
+		_aIDArray = {
+			{
+				id = "BB1",
+				v = BoundBehavior{
+					_bShowInTrackItemProperties = true,
+					_behaviorPPath = PPath{
+						p = "/$Behaviors/Adobe.Walk.js",
+					},
+					_sparseParams = {
+						armSwing = {
+							value = 0,
+						},
+						movementSpeed = {
+							value = 75,
+						},
+						start = {
+							value = 1,
+						},
+						strength = {
+							value = 90,
+						},
+					},
+					_uiName = "☃Adobe.Walk.js☃",
+				},
+			},
+		},
+		_lastID = 1,
+		_sPrefix = "BB",
+	},'''
+DEFAULTS = dict(armAngle=0, armSwing=50, ease=0.2, elbowBend=45, facing=0,
+    gaitStyle=3, hipSway=0, hipSwayRoundness=0, hipSwaySpeed=0, movementSpeed=0,
+    phase=0, pinFeet=True, shoulderSway=0, shoulderSwayRoundness=0,
+    shoulderSwaySpeed=0, snappiness=0, snappinessPhase=0, speed=100,
+    start=0, strength=100, strengthReleaseThreshold=20, strideLength=100,
+    toeBend=50, xPosition=0)
+
+def section(text, start, end):
+    a=text.index('\n\t'+start+' = ')
+    b=text.index('\n\t'+end+' = ',a)
+    return text[a:b]
+
+def add_toe(text, side, rec):
+    # Sample the actual opaque shoe near the sole, not the layer rectangle.
+    alpha=fit_layers.rgba(rec).getchannel('A')
+    w,h=alpha.size
+    mask=alpha.point(lambda p:255 if p>=128 else 0)
+    box=mask.getbbox()
+    if not box:raise ValueError('Empty leg artwork')
+    y0=max(box[1],box[3]-max(2,round(h*.055)))
+    bottom=mask.crop((0,y0,w,box[3]))
+    points=[(x,y+y0) for y in range(bottom.height) for x in range(w) if bottom.getpixel((x,y))]
+    if not points:raise ValueError('No opaque shoe pixels')
+    low=min(x for x,y in points);high=max(x for x,y in points)
+    expected=low+(high-low)*(.78 if side=='Left' else .22)
+    x,y=min(points,key=lambda p:abs(p[0]-expected)+abs(p[1]-(y0+bottom.height*.5)))
+    handle='''			Handle{
+				_aChildren = {
+				},
+				_bUserEditable = true,
+				_locationTag = LocationTag{
+					bindingId_ = false,
+					name_ = "Neo Toe",
+				},
+				_manualProperties = "",
+				_sName = "",
+				_tTags = {
+					["Adobe.Walk.%sToe"] = false,
+				},
+			},
+''' % side
+    marker='\t_origin = Handle{\n\t\t_aChildren = {\n'
+    if text.count(marker)!=1 or '"Neo Toe"' in text:raise ValueError('Unsupported leg handle layout')
+    text=text.replace(marker,marker+handle,1)
+    loc='\t_tTaggedLocations = {\n'
+    return text.replace(loc,loc+'\t\t["Neo Toe"] = {\n\t\t\t'+rg.fmt(x-w/2)+',\n\t\t\t'+rg.fmt(y-h/2)+',\n\t\t},\n',1)
+
+def leg_pair(left,right,records,boxes):
+    if 'Adobe.Walk.Right' in right or '_aChildren = {\n\t\t},' not in right:
+        raise ValueError('Right leg already has custom handles; use normal export')
+    if section(right,'_tTaggedLocations','_tTaggedPSLG').count(' = {')!=2 or not right.endswith('\t_tTaggedPSLG = {\n\t},\n}\n'):
+        raise ValueError('Unsupported right-leg geometry')
+    for tag in ('Hip','Knee','Ankle','Heel'):
+        if left.count('Adobe.Walk.Left'+tag+'"')!=1:raise ValueError('Expected native left-leg '+tag)
+    # Walk needs to lift the heel; remove its explicit fixed tag in this copy only.
+    left=left.replace('\t\t\t\t\t["Adobe.HandleFixer.Fixed"] = false,\n','')
+    right_origin=section(left,'_origin','_originalTracking').replace('Left Leg','Right Leg').replace('Adobe.Walk.Left','Adobe.Walk.Right')
+    right=right.replace(section(right,'_origin','_originalTracking'),right_origin,1)
+    sx=rg.width(boxes['right leg'])/rg.width(boxes['left leg'])
+    sy=rg.height(boxes['right leg'])/rg.height(boxes['left leg'])
+    # Coordinates and stick vectors are local to the layer's center.
+    geometry=left[left.index('\n\t_tTaggedLocations = '):]
+    geometry=rg.PAIR.sub(lambda m:m[1]+rg.fmt(-float(m[2])*sx)+',\n'+m[1]+rg.fmt(float(m[3])*sy)+',',geometry)
+    right=right[:right.index('\n\t_tTaggedLocations = ')]+geometry
+    return add_toe(left,'Left',records['left leg']),add_toe(right,'Right',records['right leg'])
+
+def rewrite(rope, changes):
+    mapping={};out=[]
+    for header,mode,kind,digest,raw,compressed,original in rg.read_frames(rope):
+        new=raw
+        if mode==0:
+            if kind==3:new=changes.get(digest,raw)
+            elif kind==2:
+                pos=0;parts=[]
+                while pos<len(raw):
+                    end=raw.index(b'\0',pos)+1
+                    sha=raw[end:end+20]
+                    if len(sha)!=20:raise ValueError('Truncated native tree')
+                    parts.append(raw[pos:end]+mapping.get(sha,sha));pos=end+20
+                new=b''.join(parts)
+            elif kind==1:
+                new=re.sub(rb'(?m)^(tree|parent) ([0-9a-f]{40})$',lambda m:m[1]+b' '+mapping.get(bytes.fromhex(m[2].decode()),bytes.fromhex(m[2].decode())).hex().encode(),raw)
+            if new!=raw:
+                new_id=rg.object_id(kind,new);mapping[digest]=new_id
+                packed=gzip.compress(new,mtime=0) if compressed.startswith(b'\x1f\x8b') else new
+                out.append(rg.frame(header,mode,kind,new_id+rg.number(len(new))+rg.number(len(packed))+packed))
+            else:out.append(original)
+        elif kind==1 and raw[-20:] in mapping:
+            out.append(rg.frame(header,mode,kind,raw[:-20]+mapping[raw[-20:]]))
+        else:out.append(original)
+    result=b''.join(out)
+    rg.read_frames(result)
+    return result,mapping
+
+def upgrade(template, report=lambda *args:None):
+    artwork=puppet_export.master_artwork(template)
+    boxes,_,_=rg.geometries(artwork)
+    records=fit_layers.pixel_layers(fit_layers.parse(artwork)[3])
+    if not {'left leg','right leg'}.issubset(records) or not {'left leg','right leg'}.issubset(boxes):
+        raise ValueError('Expected both Neo leg artwork layers')
+    with zipfile.ZipFile(io.BytesIO(template)) as source:
+        if source.testzip():raise ValueError('Damaged puppet')
+        ropes=[n for n in source.namelist() if n.endswith('/projectdata.rope')]
+        if len(ropes)!=1:raise ValueError('Expected one native object log')
+        rope=source.read(ropes[0])
+        old=dict(native_walk.active_puppets(rope))
+        if any('p = "/$Behaviors/Adobe.Walk.js"' in t for t in old.values()):
+            raise ValueError('Walk already present; export normally with this master')
+        owners=[p for p in old if p+' Parts/Body Parts/Left Leg' in old and p+' Parts/Body Parts/Right Leg' in old]
+        if len(owners)!=1:raise ValueError('Expected one supported Neo front-view body')
+        owner=owners[0];lp=owner+' Parts/Body Parts/Left Leg';rp=owner+' Parts/Body Parts/Right Leg'
+        if EMPTY_BEHAVIORS not in old[owner]:raise ValueError('Character group contains custom behaviors')
+        left,right=leg_pair(old[lp],old[rp],records,boxes)
+        updated={owner:old[owner].replace(EMPTY_BEHAVIORS,WALK,1),lp:left,rp:right}
+        changes={rg.object_id(3,old[p].encode()):t.encode() for p,t in updated.items()}
+        new_rope,mapping=rewrite(rope,changes)
+        active=dict(native_walk.active_puppets(new_rope))
+        if active!={**old,**updated}:raise ValueError('Native object verification failed')
+        if '_archive_info' not in source.namelist():raise ValueError('Missing native archive metadata')
+        archive=source.read('_archive_info').decode()
+        marker='\ttBehaviorDefaults = {\n'
+        if archive.count(marker)!=1 or '["Adobe.Walk.js"]' in archive:raise ValueError('Unsupported behavior defaults')
+        defaults='\t\t["Adobe.Walk.js"] = {\n'+''.join(f'\t\t\t{k} = {str(v).lower()},\n' for k,v in DEFAULTS.items())+'\t\t},\n'
+        replaces={ropes[0]:new_rope,'_archive_info':archive.replace(marker,marker+defaults,1).encode()}
+        for info in source.infolist():
+            if '/refs/' in info.filename and info.file_size==41:
+                try:sha=bytes.fromhex(source.read(info).strip().decode('ascii'))
+                except (UnicodeError,ValueError):continue
+                if sha in mapping:replaces[info.filename]=mapping[sha].hex().encode()+b'\n'
+        out=io.BytesIO()
+        with zipfile.ZipFile(out,'w') as dest:
+            dest.comment=source.comment
+            for info in source.infolist():dest.writestr(info,replaces.get(info.filename,source.read(info)))
+    result=out.getvalue()
+    if puppet_export.master_artwork(result)!=artwork:raise ValueError('Artwork verification failed')
+    report('[walk] Native Walk added to character group; front view only; arrow-key start configured')
+    report('[walk] Both leg rigs present; right leg mirrored from left, toe locations estimated from shoe alpha')
+    report('[walk] All other active puppet objects and artwork unchanged; motion requires Adobe testing')
+    return result
