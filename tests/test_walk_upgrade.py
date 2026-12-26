@@ -63,4 +63,30 @@ class WalkUpgradeTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError,'already present'):
                     walk_upgrade.upgrade(upgraded)
 
+    @unittest.skipUnless(os.getenv('NEO_TEST_MASTER') and os.getenv('NEO_TEST_PSD'), 'private fixtures not configured')
+    def test_jet_style_native_controls(self):
+        master=Path(os.environ['NEO_TEST_MASTER']).read_bytes()
+        source=Path(os.environ['NEO_TEST_PSD']).read_bytes()
+        fitted=fit_layers.fit(puppet_export.master_artwork(master),source,'preserve-seams')
+        refs={n:r['bounds'] for n,r in fit_layers.pixel_layers(fit_layers.parse(source)[3]).items() if n in ('left arm','right arm','left leg','right leg')}
+        normal=puppet_export.export_puppet(master,fitted,True,True,handle_reference=refs)
+        upgraded=walk_upgrade.upgrade(normal,jet_style=True)
+        self.assertEqual(puppet_export.master_artwork(upgraded),fitted)
+        old,new=active(normal),active(upgraded)
+        self.assertEqual(old.keys(),new.keys())
+        for side in ('Left','Right'):
+            arm=next(p for p in old if p.endswith('/'+side+' Arm'))
+            self.assertEqual(new[arm],old[arm].replace('\t\t\t["Adobe.Walk.'+side+'Shoulder"] = false,\n',''))
+        info=native_walk.inspect(upgraded)
+        self.assertTrue(info['walk_behavior'])
+        self.assertFalse(info['missing_leg_tags'])
+        self.assertEqual(info['unresolved_trigger_references'],[])
+        body=next(a for a in info['walk_anatomy'] if a['path'].endswith('/Body'))
+        self.assertEqual(set(body['tags']),{'LeftHip','RightHip','LeftShoulder','RightShoulder','Neck','Waist'})
+        triggers={t['key']:t for g in info['trigger_groups'] for t in g['triggers']}
+        self.assertEqual(set(triggers),{'B','N'})
+        self.assertEqual(len(triggers['B']['targets']),2)
+        self.assertEqual(info['walk_owners'][0]['parameters']['armSwing'],'50')
+        self.assertTrue(all('Adobe.HandleFixer.Fixed' not in t for p,t in new.items() if p.endswith(' Leg')))
+
 if __name__=='__main__':unittest.main()

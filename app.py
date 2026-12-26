@@ -243,9 +243,10 @@ class Page(h.BaseHTTPRequestHandler):
      report('[preview] fitted resting pose, not an Adobe animation test')
      return self.send(fit_layers.preview(fitted),'image/png')
     result=puppet_export.export_puppet(master,fitted,allow_geometry=preserve,retarget_geometry=preserve,report=report,handle_reference=references)
-    walk_enabled=self.headers.get('X-Neo-Walk')=='front-experimental'
+    walk_mode=self.headers.get('X-Neo-Walk','off')
+    walk_enabled=walk_mode in ('front-experimental','jet-experimental')
     if walk_enabled:
-     result=walk_upgrade.upgrade(result,report)
+     result=walk_upgrade.upgrade(result,report,jet_style=walk_mode=='jet-experimental')
     report('[success] puppet bytes=',len(result),'experimental native Walk added' if walk_enabled else 'native geometry remapped' if preserve and not puppet_export.compatible_layout(original,fitted) else 'native rig archive entries preserved')
     return self.send(result,'application/octet-stream')
    except (ValueError,zipfile.BadZipFile,RuntimeError,OSError,struct.error) as e:

@@ -138,7 +138,7 @@ def rewrite(rope, changes):
     rg.read_frames(result)
     return result,mapping
 
-def upgrade(template, report=lambda *args:None):
+def upgrade(template, report=lambda *args:None, jet_style=False):
     artwork=puppet_export.master_artwork(template)
     boxes,_,_=rg.geometries(artwork)
     records=fit_layers.pixel_layers(fit_layers.parse(artwork)[3])
@@ -156,8 +156,12 @@ def upgrade(template, report=lambda *args:None):
         if len(owners)!=1:raise ValueError('Expected one supported Neo front-view body')
         owner=owners[0];lp=owner+' Parts/Body Parts/Left Leg';rp=owner+' Parts/Body Parts/Right Leg'
         if EMPTY_BEHAVIORS not in old[owner]:raise ValueError('Character group contains custom behaviors')
-        left,right=leg_pair(old[lp],old[rp],records,boxes)
-        updated={owner:old[owner].replace(EMPTY_BEHAVIORS,WALK,1),lp:left,rp:right}
+        if jet_style:
+            import jet_rig
+            updated=jet_rig.author(old,owner,records,boxes,WALK,EMPTY_BEHAVIORS,report)
+        else:
+            left,right=leg_pair(old[lp],old[rp],records,boxes)
+            updated={owner:old[owner].replace(EMPTY_BEHAVIORS,WALK,1),lp:left,rp:right}
         changes={rg.object_id(3,old[p].encode()):t.encode() for p,t in updated.items()}
         new_rope,mapping=rewrite(rope,changes)
         active=dict(native_walk.active_puppets(new_rope))
@@ -180,6 +184,7 @@ def upgrade(template, report=lambda *args:None):
     result=out.getvalue()
     if puppet_export.master_artwork(result)!=artwork:raise ValueError('Artwork verification failed')
     report('[walk] Native Walk added to character group; front view only; arrow-key start configured')
-    report('[walk] Both leg rigs present; right leg mirrored from left, toe locations estimated from shoe alpha')
-    report('[walk] All other active puppet objects and artwork unchanged; motion requires Adobe testing')
+    if jet_style:report('[walk] Both legs independently estimated from artwork; native eye swap set included')
+    else:report('[walk] Both leg rigs present; right leg mirrored from left, toe locations estimated from shoe alpha')
+    report('[walk] Artwork unchanged; native motion requires Adobe testing')
     return result
