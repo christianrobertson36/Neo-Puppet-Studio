@@ -15,6 +15,7 @@
 <canvas id="stage" width="900" height="440" aria-label="Animated walking character preview"></canvas>
 <div class="row" style="margin-top:12px">
 <button id="play" class="primary" disabled>Play</button>
+<button id="fixFootwork" disabled>Fix footwork</button> <a id="previousWalk" hidden>Original walk</a>
 <label>Direction <select id="direction"><option value="right">Right →</option><option value="left">← Left</option></select></label>
 <label>Speed <input id="speed" type="range" min=".5" max="2" step=".1" value="1"><output id="rate">1.0×</output></label>
 <label><input id="travel" type="checkbox"> Walk across preview</label>
@@ -32,7 +33,7 @@ const phaseDuration=125;
 function setMessage(text){el('message').textContent=text}
 async function json(url,options){const r=await fetch(url,options);if(!r.ok)throw Error('Request failed ('+r.status+')');return r.json()}
 const post={method:'POST',headers:{'X-Neo':'studio'}};
-function controls(on){loading=on;el('character').disabled=on;el('saved').disabled=on;el('create').disabled=on||!el('character').value}
+function controls(on){loading=on;el('character').disabled=on;el('saved').disabled=on;el('create').disabled=on||!el('character').value;el('fixFootwork').disabled=on||rows.length!==8||!rows.every(r=>r.bitmap)}
 function stop(){playing=false;el('play').textContent='Play';last=0}
 function draw(){
  ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);
@@ -50,7 +51,7 @@ function tick(now){
 requestAnimationFrame(tick);draw();
 function exportLink(){
  const ready=rows.length===8&&rows.every(v=>v.bitmap);
- el('play').disabled=!ready;el('gif').hidden=!ready;
+ el('play').disabled=!ready;el('fixFootwork').disabled=!ready||loading;el('gif').hidden=!ready;
  if(ready){el('gif').href='/walk-cycles/'+cycle+'/walk.gif?'+new URLSearchParams({direction:el('direction').value,speed:el('speed').value});el('gif').download=(el('name').textContent||'character')+'-walk.gif'}
  if(!ready)stop();
 }
@@ -65,7 +66,7 @@ function newRow(item,i){
 }
 async function update(record,token){
  if(token!==version)return;
- el('name').textContent=record.name;
+ el('name').textContent=record.name;el('previousWalk').hidden=!record.footwork_parent;if(record.footwork_parent)el('previousWalk').href='/walk?cycle='+record.footwork_parent;
  if(!rows.length){rows=record.views.map(newRow)}
  for(const [i,item] of record.views.entries()){
   if(token!==version)return;
@@ -100,6 +101,12 @@ async function create(id){
  try{await openCycle(await json('/walk-cycles?'+new URLSearchParams({character:id}),post));setMessage('Walk frames are saved on the server. You can leave this page while they generate.')}
  catch(e){setMessage(e.message)}finally{controls(false)}
 }
+el('fixFootwork').onclick=async()=>{
+ if(!cycle||loading||!rows.every(r=>r.bitmap))return;
+ controls(true);stop();setMessage('Queuing a separate footwork correction — original walk kept.');
+ try{await openCycle(await json('/walk-cycles/'+cycle+'/fix-footwork',post));setMessage('Correcting heel strikes, toe push-off and each foot lift. Original walk is still saved.')}
+ catch(e){setMessage(e.message)}finally{controls(false)}
+};
 el('create').onclick=()=>create(el('character').value);
 el('character').onchange=()=>controls(false);
 el('saved').onchange=async()=>{if(!el('saved').value)return;controls(true);try{await openCycle(await json('/walk-cycles/'+el('saved').value))}catch(e){setMessage(e.message)}finally{controls(false)}};

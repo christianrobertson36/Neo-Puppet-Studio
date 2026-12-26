@@ -98,24 +98,27 @@ class CharacterViews:
             next(v for v in record["views"] if v["view"]==view).update(changes)
             self._save(key,record)
 
+    def _submit_waiting(self,key,record,waiting):
+        folder=self._folder(key)
+        try:
+            ref=comfy_client.upload_image((folder/"reference.png").read_bytes())
+        except Exception:
+            for row in waiting:self._change(key,row["view"],state="error",error="ComfyUI upload failed. Retry.")
+        else:
+            for row in waiting:
+                try:
+                    graph=comfy_client.build_workflow(ref,row["view"],seed=int(key[:15],16)+row.get("attempt",0) if self.shared_seed else None)
+                    job=comfy_client.queue(graph)["prompt_id"]
+                    self._change(key,row["view"],state="queued",prompt_id=job,submitted=time.time())
+                except Exception:self._change(key,row["view"],state="error",error="Could not queue view. Retry.")
+
     def _run(self,key):
         try:
             folder=self._folder(key)
             while True:
                 record=self.get(key)
                 waiting=[v for v in record["views"] if v["state"]=="waiting"]
-                if waiting:
-                    try:
-                        ref=comfy_client.upload_image((folder/"reference.png").read_bytes())
-                    except Exception:
-                        for row in waiting:self._change(key,row["view"],state="error",error="ComfyUI upload failed. Retry.")
-                    else:
-                        for row in waiting:
-                            try:
-                                graph=comfy_client.build_workflow(ref,row["view"],seed=int(key[:15],16)+row.get("attempt",0) if self.shared_seed else None)
-                                job=comfy_client.queue(graph)["prompt_id"]
-                                self._change(key,row["view"],state="queued",prompt_id=job,submitted=time.time())
-                            except Exception:self._change(key,row["view"],state="error",error="Could not queue view. Retry.")
+                if waiting:self._submit_waiting(key,record,waiting)
                 for row in self.get(key)["views"]:
                     if row["state"]!="queued":continue
                     view,job=row["view"],row["prompt_id"]

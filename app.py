@@ -3,6 +3,7 @@ from io import BytesIO
 from PIL import Image, ImageOps
 from character_views import CharacterViews
 from comfy_workflow import WALK_PRESETS
+from walk_footwork import WalkCycles
 import puppet_export
 import fit_layers
 import zipfile
@@ -27,7 +28,7 @@ pending={}
 cast=work/'Characters'
 cast.mkdir(exist_ok=True)
 character_views=CharacterViews(work/'CharacterViews')
-walk_cycles=CharacterViews(work/'WalkCycles',presets=WALK_PRESETS,url_prefix='/walk-cycles',shared_seed=True)
+walk_cycles=WalkCycles(work/'WalkCycles',presets=WALK_PRESETS,url_prefix='/walk-cycles',shared_seed=True)
 def ready():
  return sorted((x for x in cast.iterdir() if x.is_dir() and re.fullmatch(r'[a-zA-Z0-9_-]+_[0-9]{13}_[a-f0-9]{8}',x.name) and (x/'Ready.json').exists()),reverse=True,key=lambda x:x.name[-22:])
 def labels(folder):
@@ -284,6 +285,8 @@ class Page(h.BaseHTTPRequestHandler):
      if side['state']!='ready':return self.send_error(409,'Generate the side view first')
      data=character_views.file(key,'view-side.png').read_bytes()
      return self.send(json.dumps(walk_cycles.create(data,record['name'])).encode(),status=202)
+    if len(parts)==4 and parts[3]=='fix-footwork':
+     return self.send(json.dumps(walk_cycles.fix_footwork(parts[2])).encode(),status=202)
     if len(parts)==5 and parts[3] in ('retry','regenerate'):
      return self.send(json.dumps(walk_cycles.retry(parts[2],parts[4],regenerate=parts[3]=='regenerate')).encode())
    except (OSError,ValueError,StopIteration):return self.send_error(400,'Side view or walk frame unavailable')

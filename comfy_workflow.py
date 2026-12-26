@@ -39,7 +39,7 @@ WALK_PRESETS = {
     f"walk-{i+1:02d}": (label, "One exact frame of a natural relaxed side-profile walk cycle, facing screen right: " + phase +
         ". Keep the same head orientation and expression, camera, body scale and ground line as the reference. "
         "Keep the character centered, no scene or motion blur. Show both legs and both arms where anatomically visible, with correct overlap. "
-        "Keep limbs their original length, do not add or remove limbs.")
+        "Keep limbs their original length, do not add or remove limbs. Make the heel strike, toe push-off and airborne swing foot unmistakable. Rotate the shoes at the ankles; do not leave both feet flat or slide them along the floor.")
     for i,(label,phase) in enumerate(_WALK_PHASES)
 }
 PRESETS.update({key:instruction for key,(_,instruction) in WALK_PRESETS.items()})
