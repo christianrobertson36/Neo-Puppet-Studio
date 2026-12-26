@@ -1,0 +1,74 @@
+"""Read-only native Walk master inspection. Never invent Adobe behavior objects."""
+import io
+import re
+import zipfile
+import rig_geometry
+import puppet_export
+
+def active_puppets(rope):
+    objects={}
+    head=None
+    for _,mode,kind,digest,raw,*_ in rig_geometry.read_frames(rope):
+        if mode==0:objects[digest]=(kind,raw)
+        elif kind==1 and raw[1:-20]==b"refs/heads/main":head=raw[-20:]
+    if head not in objects or objects[head][0]!=1:
+        raise ValueError("Native main commit not found")
+    match=re.match(rb"tree ([0-9a-f]{40})\n",objects[head][1])
+    if not match:raise ValueError("Invalid native commit tree")
+    found=[]
+    def visit(digest,path,depth=0):
+        if depth>80:raise ValueError("Native tree nesting exceeded")
+        kind,raw=objects[digest]
+        if kind==3:
+            if raw.startswith(b"Puppet{\n"):found.append((path,raw.decode()))
+            return
+        if kind!=2:raise ValueError("Unexpected native tree entry")
+        pos=0
+        while pos<len(raw):
+            end=raw.index(b"\0",pos)
+            name=raw[pos:end].split(b" ",1)[1].decode("utf-8")
+            sha=raw[end+1:end+21]
+            if len(sha)!=20:raise ValueError("Truncated native tree entry")
+            pos=end+21
+            visit(sha,path+"/"+name,depth+1)
+    try:visit(bytes.fromhex(match[1].decode()),"")
+    except (KeyError,IndexError,UnicodeError) as e:raise ValueError("Incomplete native project tree") from e
+    if not found:raise ValueError("No active native puppet objects")
+    return found
+
+def inspect(template):
+    artwork=puppet_export.master_artwork(template)
+    with zipfile.ZipFile(io.BytesIO(template)) as z:
+        ropes=[n for n in z.namelist() if n.endswith("/projectdata.rope")]
+        if len(ropes)!=1:raise ValueError("Expected one native project log")
+        puppets=active_puppets(z.read(ropes[0]))
+    top=[(p,t) for p,t in puppets if p.startswith("/ProjectItems/") and p.count("/")==2]
+    behaviors=sorted(set(re.findall(r'_behaviorPPath = PPath\{\s*p = "/\$Behaviors/([^"]+)"', "\n".join(t for _,t in top))))
+    tags=sorted(set(re.findall(r'\["Adobe\.Walk\.([^"]+)"\]\s*=',"\n".join(t for _,t in puppets))))
+    # Report PSD view groups separately from tags; head-only groups do not establish body walking.
+    _,records=puppet_export.layout(artwork)
+    angle_groups=[]
+    stack=[]
+    for _,_,_,name,extra in records:
+        decoded=next((v[4:].decode("utf-16-be",errors="replace") for k,v in extra if k==b"luni"),name.decode("macroman",errors="replace")).strip("\x00").lstrip("+").strip()
+        section=next((int.from_bytes(v[:4],"big") for k,v in extra if k in (b"lsct",b"lsdk") and len(v)>=4),0)
+        if section==3 or decoded=="</Layer group>":stack.append([])
+        elif section in (1,2) and stack:
+            children=stack.pop()
+            if decoded.lower() in {"frontal","front","left profile","right profile","left quarter","right quarter"}:
+                descendant={x.lower() for x in children}
+                has_legs=any("left leg" in x for x in descendant) and any("right leg" in x for x in descendant)
+                angle_groups.append({"name":decoded,"has_both_leg_layers":has_legs})
+            if stack:stack[-1].extend([decoded]+children)
+        elif stack:stack[-1].append(decoded)
+    missing=[]
+    for side in ("Left","Right"):
+        if side+"Hip" not in tags and "Waist" not in tags and "Hip" not in tags:missing.append(side+" hip or waist")
+        if side+"Knee" not in tags:missing.append(side+" knee")
+        if side+"Ankle" not in tags and side+"Heel" not in tags:missing.append(side+" ankle or heel")
+    walk=any(re.fullmatch(r"Adobe\.Walk\d*\.js",name,re.I) for name in behaviors)
+    profile_names={a["name"].lower() for a in angle_groups if a["has_both_leg_layers"]}
+    two_profiles=bool(profile_names & {"left profile","left quarter"}) and bool(profile_names & {"right profile","right quarter"})
+    return {"walk_behavior":walk,"behaviors":behaviors,"walk_tags":tags,"missing_leg_tags":missing,"view_groups":angle_groups,
+            "two_body_views_detected":two_profiles,"candidate":walk and not missing and two_profiles,
+            "note":"Structural inspection only. Confirm each view's handles, tags, keyboard Start setting and walking in Adobe."}

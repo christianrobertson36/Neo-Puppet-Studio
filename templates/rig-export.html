@@ -16,6 +16,13 @@
 <p>Previews show artwork, not Adobe motion. Preserve Original Proportions keeps the source artwork intact and remaps the native attachment coordinates. Smooth seams adds a narrow hidden overlap at shoulders and waist. Test movement and lip-sync in Adobe; Standard remains available as a fallback.</p>
 </fieldset>
 <p id="status" role="status"></p>
+<fieldset id="nativeWalk"><legend>Native Walk rig check</legend>
+<p>Check an Adobe-exported puppet for native Walk behaviour and directional body artwork. This does not modify the installed front rig.</p>
+<div class="row"><button id="checkInstalledWalk" class="secondary">Check installed master</button></div>
+<label>Test a new walk master (.puppet)<input id="walkMasterFile" type="file" accept=".puppet"></label>
+<button id="checkWalkFile" class="secondary">Check candidate</button>
+<pre id="walkReport" style="white-space:pre-wrap;overflow-wrap:anywhere" role="status">No check performed.</pre>
+<p>In Adobe, add Walk to the puppet, tag the hips or waist, knees and ankles or heels, assign the left and right profile/quarter views, then set Walk Start to arrow keys. Export a new puppet after testing. <a href="https://helpx.adobe.com/adobe-character-animator/desktop/behaviors/learn-more-about-behaviors/body-directly-controlled.html" target="_blank" rel="noopener">Adobe walk setup</a>.</p></fieldset>
 <fieldset><legend>Conversion diagnostics</legend><div class="row"><button id="copy" class="secondary">Copy log</button><button id="clear" class="secondary">Clear</button><span id="copyStatus" role="status"></span></div><label for="log">Source, master and fitted layer bounds, alpha and conversion results</label><textarea id="log" rows="13" readonly></textarea></fieldset>
 <script>
 const el=id=>document.getElementById(id),msg=el('status'),log=el('log');
@@ -43,5 +50,22 @@ el('fitted').onclick=()=>operation(async()=>{show('fitted',await (await send('/r
 el('go').onclick=()=>operation(async()=>{const f=file(),r=await send('/rig-export-stored',f);const url=URL.createObjectURL(await r.blob());const a=document.createElement('a');a.href=url;a.download=f.name.replace(/\.psd$/i,'')+(el('fit').value==='preserve-seams'?'-seamless.puppet':el('fit').value==='preserve'?'-retargeted.puppet':'-rigged.puppet');a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);msg.textContent='Exported. Import as a new puppet in Adobe to test movement.'});
 el('clear').onclick=()=>{log.value='';el('copyStatus').textContent=''};
 el('copy').onclick=async()=>{try{if(navigator.clipboard&&window.isSecureContext)await navigator.clipboard.writeText(log.value);else{log.focus();log.select();if(!document.execCommand('copy'))throw Error('Copy unavailable')}el('copyStatus').textContent='Copied'}catch{log.focus();log.select();el('copyStatus').textContent='Press Ctrl+C to copy selected log.'}};
+async function checkWalk(file){
+ const report=el('walkReport');el('checkInstalledWalk').disabled=el('checkWalkFile').disabled=true;report.textContent='Inspecting native objects…';
+ try{
+  const response=await fetch(file?'/rig-walk-check':'/rig-walk-status',file?{method:'POST',headers:{'X-Neo':'studio','Content-Type':'application/octet-stream'},body:file}:undefined);
+  const data=await response.json();if(!response.ok||data.error)throw Error(data.error||'Check failed');
+  report.textContent=[
+   data.candidate?'Candidate structure detected — test it in Adobe':'Not yet a two-direction Walk master',
+   'Native Walk behaviour: '+(data.walk_behavior?'Present':'Missing'),
+   'Walk handle tags: '+(data.walk_tags.join(', ')||'None'),
+   'Additional leg tags to review: '+(data.missing_leg_tags.join(', ')||'None detected'),
+   'Body view groups with both legs: '+(data.view_groups.filter(v=>v.has_both_leg_layers).map(v=>v.name).join(', ')||'None'),
+   data.note
+  ].join('\n');append(report.textContent);
+ }catch(e){report.textContent=e.message}finally{el('checkInstalledWalk').disabled=el('checkWalkFile').disabled=false}
+}
+el('checkInstalledWalk').onclick=()=>checkWalk(null);
+el('checkWalkFile').onclick=()=>{const file=el('walkMasterFile').files[0];if(file)checkWalk(file);else el('walkReport').textContent='Select a candidate .puppet first.'};
 refresh().catch(e=>msg.textContent=e.message);
 </script></html>

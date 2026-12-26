@@ -23,28 +23,6 @@ PRESETS.update({key: instruction + " Keep a neutral standing A-pose, arms slight
                 for key, (_, instruction) in VIEW_PRESETS.items()})
 
 
-# Eight evenly spaced gait samples, all generated from the same side reference.
-# Near/far are relative to the camera; the character faces screen right.
-_WALK_PHASES = [
-    ("Contact A", "near leg forward with heel touching the ground, far leg behind with toe touching, near arm swung back and far arm forward"),
-    ("Down A", "near leg bearing weight with knee slightly bent and foot flat, far foot lifting behind, torso slightly lowered, arms approaching neutral"),
-    ("Passing A", "near leg straight supporting the body, far knee bent swinging past it, feet clearly distinguishable, arms near neutral"),
-    ("Up A", "near heel raised with toe still planted, far knee forward with foot just above ground, far arm back and near arm forward"),
-    ("Contact B", "far leg forward with heel touching ground, near leg behind with toe touching, far arm swung back and near arm forward"),
-    ("Down B", "far leg bearing weight with knee slightly bent and foot flat, near foot lifting behind, torso slightly lowered, arms approaching neutral"),
-    ("Passing B", "far leg straight supporting the body, near knee bent swinging past it, feet clearly distinguishable, arms near neutral"),
-    ("Up B", "far heel raised with toe still planted, near knee forward with foot just above ground, near arm back and far arm forward"),
-]
-WALK_PRESETS = {
-    f"walk-{i+1:02d}": (label, "One exact frame of a natural relaxed side-profile walk cycle, facing screen right: " + phase +
-        ". Keep the same head orientation and expression, camera, body scale and ground line as the reference. "
-        "Keep the character centered, no scene or motion blur. Show both legs and both arms where anatomically visible, with correct overlap. "
-        "Keep limbs their original length, do not add or remove limbs. Make the heel strike, toe push-off and airborne swing foot unmistakable. Rotate the shoes at the ankles; do not leave both feet flat or slide them along the floor.")
-    for i,(label,phase) in enumerate(_WALK_PHASES)
-}
-PRESETS.update({key:instruction for key,(_,instruction) in WALK_PRESETS.items()})
-
-
 def build_workflow(image, pose="neutral", custom="", seed=None):
     instruction = custom.strip() or PRESETS[pose]
     prompt = ("Preserve the exact character identity, face, clothing, proportions, "

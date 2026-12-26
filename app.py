@@ -1,9 +1,6 @@
 import comfy_client
-from io import BytesIO
-from PIL import Image, ImageOps
+import native_walk
 from character_views import CharacterViews
-from comfy_workflow import WALK_PRESETS
-from walk_footwork import WalkCycles
 import puppet_export
 import fit_layers
 import zipfile
@@ -28,7 +25,6 @@ pending={}
 cast=work/'Characters'
 cast.mkdir(exist_ok=True)
 character_views=CharacterViews(work/'CharacterViews')
-walk_cycles=WalkCycles(work/'WalkCycles',presets=WALK_PRESETS,url_prefix='/walk-cycles',shared_seed=True)
 def ready():
  return sorted((x for x in cast.iterdir() if x.is_dir() and re.fullmatch(r'[a-zA-Z0-9_-]+_[0-9]{13}_[a-f0-9]{8}',x.name) and (x/'Ready.json').exists()),reverse=True,key=lambda x:x.name[-22:])
 def labels(folder):
@@ -132,37 +128,25 @@ class Page(h.BaseHTTPRequestHandler):
   self.send_error(404)
  def do_GET(self):
   path=self.path.split('?')[0].rstrip('/')
+  if path=='/walk':
+   self.send_response(302);self.send_header('Location','/rig-export#nativeWalk');self.end_headers();return
+  if path=='/rig-walk-status':
+   f=work/'MasterRig.puppet'
+   if not f.is_file():return self.send(json.dumps({'error':'No master installed'}).encode())
+   try:return self.send(json.dumps(native_walk.inspect(f.read_bytes())).encode())
+   except (OSError,ValueError,zipfile.BadZipFile) as e:return self.send(json.dumps({'error':str(e)}).encode(),status=400)
   if path=='/rig-master-status':
    f=work/'MasterRig.puppet'
    return self.send(json.dumps({'ready':f.is_file(),'sha256':hashlib.sha256(f.read_bytes()).hexdigest() if f.is_file() else None}).encode())
   if path=='/rig-export':return self.send(base/'rig-export.html','text/html; charset=utf-8')
-  if path=='/walk':return self.send(base/'walk.html','text/html; charset=utf-8')
-  if path in ('/character-views','/walk-cycles'):
-   store=walk_cycles if path=='/walk-cycles' else character_views
-   return self.send(json.dumps(store.list()).encode())
-  if re.fullmatch(r'/walk-cycles/[a-f0-9]{64}/walk\.gif',path):
-   try:
-    key=path.split('/')[2];record=walk_cycles.get(key)
-    if not all(v['state']=='ready' for v in record['views']):return self.send_error(409,'Complete all eight frames first')
-    q=parse_qs(urlsplit(self.path).query);speed=float(q.get('speed',['1'])[0]);direction=q.get('direction',['right'])[0]
-    if not .5<=speed<=2 or direction not in ('left','right'):return self.send_error(400)
-    frames=[]
-    for v in record['views']:
-     with Image.open(walk_cycles.file(key,v['view']+'.png')) as im:
-      art=ImageOps.contain(im.convert('RGBA'),(640,640))
-      if direction=='left':art=ImageOps.mirror(art)
-      frame=Image.new('RGB',(640,640),'white');frame.paste(art,((640-art.width)//2,640-art.height),art)
-      frames.append(frame.quantize(colors=256))
-    out=BytesIO();frames[0].save(out,format='GIF',save_all=True,append_images=frames[1:],duration=max(60,round(125/speed/10)*10),loop=0,disposal=2)
-    return self.send(out.getvalue(),'image/gif')
-   except (OSError,ValueError):return self.send_error(400,'Could not render walk animation')
-  if path.startswith(('/character-views/','/walk-cycles/')):
+  if path=='/character-views':
+   return self.send(json.dumps(character_views.list()).encode())
+  if path.startswith('/character-views/'):
    parts=path.split('/')
-   store=walk_cycles if parts[1]=='walk-cycles' else character_views
    try:
-    if len(parts)==3:return self.send(json.dumps(store.get(parts[2])).encode())
+    if len(parts)==3:return self.send(json.dumps(character_views.get(parts[2])).encode())
     if len(parts)==4:
-     f=store.file(parts[2],parts[3])
+     f=character_views.file(parts[2],parts[3])
      if f.is_file():return self.send(f,'image/png')
    except (OSError,ValueError):pass
    return self.send_error(404)
@@ -198,6 +182,15 @@ class Page(h.BaseHTTPRequestHandler):
    return self.send(f,{'.png':'image/png','.json':'application/json'}.get(f.suffix,'application/octet-stream'))
   self.send(director if path=='/director' else christmas if path=='/christmas' else page,'text/html; charset=utf-8')
  def do_POST(self):
+  if self.path=='/rig-walk-check':
+   if self.headers.get('X-Neo')!='studio' or self.headers.get('Origin')!='http://'+self.headers.get('Host',''):return self.send_error(403)
+   try:
+    n=int(self.headers.get('Content-Length','0'))
+    if not 0<n<=100000000:return self.send_error(413)
+    data=self.rfile.read(n)
+    if len(data)!=n:return self.send_error(400)
+    return self.send(json.dumps(native_walk.inspect(data)).encode())
+   except (OSError,ValueError,zipfile.BadZipFile,struct.error) as e:return self.send(json.dumps({'error':str(e)}).encode(),status=400)
   if urlsplit(self.path).path in ('/rig-master-install','/rig-export-stored','/rig-preview','/psd-preview'):
    if self.headers.get('X-Neo')!='studio' or self.headers.get('Origin')!='http://'+self.headers.get('Host',''):return self.send_error(403)
    try:
@@ -274,23 +267,6 @@ class Page(h.BaseHTTPRequestHandler):
     return self.send(puppet_export.export_puppet(data[:split],data[split:]),'application/octet-stream')
    except (ValueError,zipfile.BadZipFile,RuntimeError,OSError) as e:
     self.send_response(400);self.send_header('Content-Type','text/plain; charset=utf-8');self.end_headers();self.wfile.write(str(e).encode());return
-  if urlsplit(self.path).path.startswith('/walk-cycles'):
-   if self.headers.get('X-Neo')!='studio' or self.headers.get('Origin')!='http://'+self.headers.get('Host',''):return self.send_error(403)
-   parts=urlsplit(self.path).path.split('/')
-   try:
-    if parts==['','walk-cycles']:
-     key=parse_qs(urlsplit(self.path).query).get('character',[''])[0]
-     record=character_views.get(key)
-     side=next(v for v in record['views'] if v['view']=='view-side')
-     if side['state']!='ready':return self.send_error(409,'Generate the side view first')
-     data=character_views.file(key,'view-side.png').read_bytes()
-     return self.send(json.dumps(walk_cycles.create(data,record['name'])).encode(),status=202)
-    if len(parts)==4 and parts[3]=='fix-footwork':
-     return self.send(json.dumps(walk_cycles.fix_footwork(parts[2])).encode(),status=202)
-    if len(parts)==5 and parts[3] in ('retry','regenerate'):
-     return self.send(json.dumps(walk_cycles.retry(parts[2],parts[4],regenerate=parts[3]=='regenerate')).encode())
-   except (OSError,ValueError,StopIteration):return self.send_error(400,'Side view or walk frame unavailable')
-   return self.send_error(404)
   if urlsplit(self.path).path.startswith('/character-views'):
    if self.headers.get('X-Neo')!='studio' or self.headers.get('Origin')!='http://'+self.headers.get('Host',''):return self.send_error(403)
    parts=urlsplit(self.path).path.split('/')
@@ -376,6 +352,5 @@ class Page(h.BaseHTTPRequestHandler):
   self.send(b'{}')
 if __name__ == '__main__':
  character_views.resume()
- walk_cycles.resume()
  h.ThreadingHTTPServer(('0.0.0.0',int(os.environ.get('PORT','8080'))),Page).serve_forever()
 
