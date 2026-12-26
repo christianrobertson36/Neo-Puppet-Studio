@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Neo AI Puppet Builder</title><style>body{font:16px system-ui;background:#151922;color:#eee;max-width:850px;margin:40px auto;padding:20px}a{color:#9bd4ff}label{display:block;margin:18px 0}input,select,textarea,button{font:inherit;padding:10px;max-width:100%}textarea{width:95%}button{cursor:pointer}img{max-width:100%;max-height:520px}pre{white-space:pre-wrap}button.primary{background:#bdf78b;border:0;color:#172019;font-weight:700;border-radius:8px}button:disabled{opacity:.5;cursor:wait}.views-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:16px 0}.view-card{background:#202634;border:1px solid #3b4658;border-radius:10px;padding:12px;min-width:0}.view-card h3{font-size:15px;margin:0 0 10px}.view-preview{height:240px;display:grid;place-items:center;background:#10151e;border-radius:6px;overflow:hidden}.view-preview img{width:100%;height:100%;max-height:240px;object-fit:contain;cursor:zoom-in;background:white}.view-card p{font-size:13px;min-height:34px;color:#c1cbd8}.view-card button,.view-card a{font-size:13px;padding:7px;display:inline-block;margin:3px 2px}.view-actions{display:flex;flex-wrap:wrap;align-items:center;gap:4px}#viewProgress{width:100%;height:8px;accent-color:#bdf78b}#viewDialog{max-width:90vw;max-height:90vh;background:#151922;color:white;border:1px solid #485467;border-radius:10px}#viewDialog img{max-width:80vw;max-height:72vh;display:block;margin:10px auto;background:white}#viewDialog::backdrop{background:#000c}[hidden]{display:none!important}</style><a href="/">← Neo Puppet Studio</a><p><a href="/rig-export">Export Rigged Puppet</a></p><h1>AI Puppet Builder</h1><p>Local Qwen character generation</p><label>Reference image <input id="file" type="file" accept="image/png,image/webp,image/jpeg"></label><label><input type="checkbox" id="autoViews" checked> Generate all views automatically when adding a character</label><label>Saved character views <select id="savedViews"><option value="">Choose a character</option></select></label><img id="reference" alt="" hidden><label>Pose <select id="pose"><option value="rig">Auto Rig — detect skeleton</option><option value="neutral" selected>Neutral master</option><option value="singing">Microphone</option><option value="guitar">Guitar</option><option value="sitting">Sitting</option><option value="pointing">Pointing</option><option value="waving">Waving</option></select></label><label>Custom instruction (optional)<textarea id="custom" rows="3"></textarea></label><button id="generate">Generate pose</button> <button id="generateViews" class="primary">Generate All Views</button><section id="viewPanel" hidden><h2>Character view previews</h2><p id="viewStatus" role="status" aria-live="polite"></p><progress id="viewProgress" max="5" value="0"></progress><div class="views-grid" id="viewGrid"></div><p>Review the character consistency before using a view. Side and rear views need their own rig review.</p></section><dialog id="viewDialog"><form method="dialog"><button>Close preview</button></form><h3 id="viewDialogTitle"></h3><img id="viewDialogImage" alt="Enlarged character view"></dialog><section id="review" hidden><h2>Rig review</h2><p>Drag the labelled joints into position. The skeleton overlay is a visual guide; body markers are estimated from the coloured skeleton lines; facial markers are approximate and adjustable.</p><label>Skeleton opacity <input id="opacity" type="range" min="0" max="100" value="65"></label><label>Editing mode <select id="editMode"><option value="all">All joints</option><option value="body">Body</option><option value="face">Face (zoom)</option></select></label><label><input type="checkbox" id="showLabels" checked> Show labels</label><canvas id="rigCanvas" style="width:100%;height:auto;touch-action:none"></canvas><label>Import saved rig <input id="importRig" type="file" accept=".json,application/json"></label><button id="transferRig">Open in PSD Studio</button> <button id="saveRig">Save joint coordinates</button></section><pre id="status" role="status"></pre><img id="result" alt="Generated pose" hidden><p><a id="download" hidden download="pose.png">Save generated PNG</a></p><script>
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Neo AI Puppet Builder</title><style>body{font:16px system-ui;background:#151922;color:#eee;max-width:850px;margin:40px auto;padding:20px}a{color:#9bd4ff}label{display:block;margin:18px 0}input,select,textarea,button{font:inherit;padding:10px;max-width:100%}textarea{width:95%}button{cursor:pointer}img{max-width:100%;max-height:520px}pre{white-space:pre-wrap}button.primary{background:#bdf78b;border:0;color:#172019;font-weight:700;border-radius:8px}button:disabled{opacity:.5;cursor:wait}.views-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:16px 0}.view-card{background:#202634;border:1px solid #3b4658;border-radius:10px;padding:12px;min-width:0}.view-card h3{font-size:15px;margin:0 0 10px}.view-preview{height:240px;display:grid;place-items:center;background:#10151e;border-radius:6px;overflow:hidden}.view-preview img{width:100%;height:100%;max-height:240px;object-fit:contain;cursor:zoom-in;background:white}.view-card p{font-size:13px;min-height:34px;color:#c1cbd8}.view-card button,.view-card a{font-size:13px;padding:7px;display:inline-block;margin:3px 2px}.view-actions{display:flex;flex-wrap:wrap;align-items:center;gap:4px}#viewProgress{width:100%;height:8px;accent-color:#bdf78b}#viewDialog{max-width:90vw;max-height:90vh;background:#151922;color:white;border:1px solid #485467;border-radius:10px}#viewDialog img{max-width:80vw;max-height:72vh;display:block;margin:10px auto;background:white}#viewDialog::backdrop{background:#000c}[hidden]{display:none!important}</style><a href="/">← Neo Puppet Studio</a><p><a id="rigExporterLink" href="/rig-export">Export Rigged Puppet</a></p><h1>AI Puppet Builder</h1><p>Local Qwen character generation</p><label>Reference image <input id="file" type="file" accept="image/png,image/webp,image/jpeg"></label><label><input type="checkbox" id="autoViews" checked> Generate all views automatically when adding a character</label><label>Saved character views <select id="savedViews"><option value="">Choose a character</option></select></label><img id="reference" alt="" hidden><label>Pose <select id="pose"><option value="rig">Auto Rig — detect skeleton</option><option value="neutral" selected>Neutral master</option><option value="singing">Microphone</option><option value="guitar">Guitar</option><option value="sitting">Sitting</option><option value="pointing">Pointing</option><option value="waving">Waving</option></select></label><label>Custom instruction (optional)<textarea id="custom" rows="3"></textarea></label><button id="generate">Generate pose</button> <button id="generateViews" class="primary">Generate All Views</button><section id="viewPanel" hidden><h2>Character view previews</h2><p id="viewStatus" role="status" aria-live="polite"></p><progress id="viewProgress" max="5" value="0"></progress><div class="views-grid" id="viewGrid"></div><p>Review the character consistency before using a view. Side and rear views need their own rig review.</p></section><dialog id="viewDialog"><form method="dialog"><button>Close preview</button></form><h3 id="viewDialogTitle"></h3><img id="viewDialogImage" alt="Enlarged character view"></dialog><section id="review" hidden><h2>Rig review</h2><p>Drag the labelled joints into position. The skeleton overlay is a visual guide; body markers are estimated from the coloured skeleton lines; facial markers are approximate and adjustable.</p><label>Skeleton opacity <input id="opacity" type="range" min="0" max="100" value="65"></label><label>Editing mode <select id="editMode"><option value="all">All joints</option><option value="body">Body</option><option value="face">Face (zoom)</option></select></label><label><input type="checkbox" id="showLabels" checked> Show labels</label><canvas id="rigCanvas" style="width:100%;height:auto;touch-action:none"></canvas><label>Import saved rig <input id="importRig" type="file" accept=".json,application/json"></label><button id="transferRig">Open in PSD Studio</button> <button id="saveRig">Save joint coordinates</button></section><pre id="status" role="status"></pre><img id="result" alt="Generated pose" hidden><p><a id="download" hidden download="pose.png">Save generated PNG</a></p><script>
 const el=id=>document.getElementById(id);
 async function png(f){if(f.type==='image/png')return f;const im=await createImageBitmap(f);const c=document.createElement('canvas');c.width=im.width;c.height=im.height;c.getContext('2d').drawImage(im,0,0);im.close();return await new Promise((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(Error('PNG conversion failed')),'image/png'));}
 
@@ -35,14 +35,21 @@ function makeViewRow(key,label){
  frame.append(img);actions.append(save,use,retry);card.append(title,frame,status,actions);el('viewGrid').append(card);
  const row={key,label,img,status,save,retry,use,state:'waiting',job:null,url:null};retry.disabled=use.disabled=viewBusy;
  img.onclick=()=>{el('viewDialogTitle').textContent=label;el('viewDialogImage').src=row.url;el('viewDialog').showModal()};
- use.onclick=async()=>{if(viewBusy||!row.url)return;try{
-  const response=await fetch(row.url);if(!response.ok)throw Error('View unavailable');
-  const transfer=new DataTransfer();transfer.items.add(new File([await response.blob()],key+'.png',{type:'image/png'}));
-  el('file').files=transfer.files;usingView=true;try{el('file').dispatchEvent(new Event('change'))}finally{usingView=false}el('pose').value='rig';
-  el('status').textContent=label+' selected. Click Generate pose to detect and review its rig.';el('file').scrollIntoView({behavior:'smooth',block:'center'});
- }catch(e){row.status.textContent=e.message}};
+ use.onclick=()=>selectView(row);
+
  retry.onclick=()=>retryView(row);
  return row;
+}
+async function selectView(row){
+ if(viewBusy||!row.url)return;
+ try{
+  const response=await fetch(row.url);if(!response.ok)throw Error('View unavailable');
+  const transfer=new DataTransfer();transfer.items.add(new File([await response.blob()],row.key+'.png',{type:'image/png'}));
+  el('file').files=transfer.files;usingView=true;try{el('file').dispatchEvent(new Event('change'))}finally{usingView=false}
+  el('pose').value='rig';
+  el('status').textContent=row.label+' selected. Click Generate pose to detect and review its rig.';
+  el('file').scrollIntoView({behavior:'smooth',block:'center'});
+ }catch(e){row.status.textContent=e.message;el('status').textContent=e.message}
 }
 function resetViews(){
  el('viewGrid').replaceChildren();viewRows=viewDefinitions.map(([key,label])=>makeViewRow(key,label));
@@ -53,7 +60,7 @@ async function refreshSaved(){
  const items=await response.json(),select=el('savedViews');
  select.replaceChildren(new Option('Choose a character',''));
  for(const item of items)select.add(new Option(item.name+' · '+new Date(item.created*1000).toLocaleString(),item.id));
- select.value=viewId||'';
+ select.value=viewId||'';el('rigExporterLink').href=viewId?'/rig-export?views='+viewId:'/rig-export';
 }
 function updateViews(record){
  for(const row of viewRows){
@@ -85,12 +92,17 @@ async function queueViews(){
  }catch(e){el('status').textContent=e.message;for(const row of viewRows.filter(r=>['waiting','queued'].includes(r.state)))viewState(row,'error',e.message)}
  finally{viewLock(false);viewProgress()}
 }
-async function openSaved(id){
+async function openSaved(id,selectedView=null){
  if(!id||viewBusy)return;
- viewId=id;viewLock(true);resetViews();history.replaceState(null,'','/builder?views='+id);
+ viewId=id;el('rigExporterLink').href='/rig-export?views='+id;viewLock(true);resetViews();history.replaceState(null,'','/builder?'+new URLSearchParams(selectedView?{views:id,view:selectedView}:{views:id}));
  try{
   const res=await fetch('/character-views/'+id);if(!res.ok)throw Error('Saved character unavailable');
   const record=await res.json();updateViews(record);
+  if(selectedView){
+   const row=viewRows.find(r=>r.key===selectedView);
+   if(!row||row.state!=='ready')throw Error('Selected view is not ready. Choose a ready view.');
+   viewLock(false);await selectView(row);return;
+  }
   const raw=await fetch('/character-views/'+id+'/reference.png');if(!raw.ok)throw Error('Reference unavailable');
   const transfer=new DataTransfer();transfer.items.add(new File([await raw.blob()],record.name+'.png',{type:'image/png'}));
   el('file').files=transfer.files;usingView=true;try{el('file').dispatchEvent(new Event('change'))}finally{usingView=false}
@@ -109,8 +121,8 @@ async function retryView(row){
 }
 el('generateViews').onclick=queueViews;
 el('savedViews').onchange=()=>openSaved(el('savedViews').value);
-const initialViews=new URLSearchParams(location.search).get('views');
-refreshSaved().catch(()=>{}).then(()=>{if(initialViews&&/^[a-f0-9]{64}$/.test(initialViews)){el('savedViews').value=initialViews;openSaved(initialViews)}});
+const initialParams=new URLSearchParams(location.search),initialViews=initialParams.get('views'),initialView=initialParams.get('view');
+refreshSaved().catch(()=>{}).then(()=>{if(initialViews&&/^[a-f0-9]{64}$/.test(initialViews)){el('savedViews').value=initialViews;openSaved(initialViews,initialView)}});
 
 
 let rigPoints=[],rigBase,rigSkeleton,active=-1;

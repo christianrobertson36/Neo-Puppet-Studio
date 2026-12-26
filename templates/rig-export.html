@@ -4,10 +4,17 @@
 <title>Neo • Rigged Puppet Export</title>
 <style>
 *{box-sizing:border-box}body{background:#151923;color:#eee;font:16px system-ui;max-width:1000px;margin:30px auto;padding:20px}a{color:#bdf78b}label{display:block;margin:18px 0}input{display:block;margin-top:10px}button{padding:12px 18px;background:#bdf78b;color:#172019;border:0;border-radius:8px;font-weight:bold;cursor:pointer}button.secondary{background:#303a48;color:#eee}button:disabled{opacity:.5;cursor:wait}textarea{width:100%;background:#0e121a;color:#e4ebf4;border:1px solid #465262;padding:12px;border-radius:8px;font:12px monospace;resize:vertical}fieldset{border:1px solid #465262;border-radius:10px;padding:16px;margin:16px 0}p{color:#c1c9d4}#status{white-space:pre-wrap;overflow-wrap:anywhere}.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.previews{display:grid;grid-template-columns:1fr 1fr;gap:16px}figure{margin:16px 0}figcaption{font-weight:bold;margin-bottom:8px}img{display:block;width:100%;height:430px;object-fit:contain;background:repeating-conic-gradient(#353944 0% 25%,#292e37 0% 50%) 50%/20px 20px;border-radius:8px}select{background:#252d38;color:#fff;padding:8px;border:1px solid #465262;border-radius:6px}[hidden]{display:none!important}@media(max-width:650px){.previews{grid-template-columns:1fr}img{height:340px}}
+.saved-view-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin:12px 0}.saved-view-card{background:#202634;border:1px solid #3b4658;border-radius:8px;padding:10px;min-width:0}.saved-view-card h3{font-size:14px;margin:0 0 8px}.saved-view-card img{height:190px;background:white;object-fit:contain}.saved-view-card .view-link{display:block;padding:8px 0;font-size:13px}.saved-view-card .view-link[aria-disabled=true]{color:#a0a9b5}.saved-view-card.preferred{border-color:#bdf78b}.saved-view-card p{font-size:13px;margin:8px 0}@media(max-width:650px){.saved-view-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.saved-view-card img{height:160px}}
 </style>
 <a href="/">Puppet Studio</a> · <a href="/builder">Character Builder</a>
 <h1>Export Rigged Puppet</h1>
 <section id="setup" hidden><p>One-time setup: select the working Adobe puppet you tested.</p><input id="master" type="file" accept=".puppet"><button id="install">Install Master Rig</button></section>
+<fieldset id="savedCharacterViews"><legend>Choose character view</legend>
+<div class="row"><label for="savedCharacter" style="margin:0">Saved character</label><select id="savedCharacter"><option value="">Choose a character</option></select><button id="reloadViews" type="button" class="secondary">Refresh</button><a href="/builder">Generate character views</a></div>
+<p id="savedViewStatus" role="status">Loading saved character views…</p>
+<div id="savedViewGrid" class="saved-view-grid"></div>
+<p>For walking, start with a side or front three-quarter view. Open it for joint review and PSD preparation. A side-view PNG is not a directional Adobe rig; the experimental Walk export below still uses the installed front rig.</p>
+</fieldset>
 <fieldset><legend>Character artwork</legend>
 <label>External or Studio-generated PSD<input id="art" type="file" accept=".psd"></label>
 <label id="fitLabel" hidden>Fit profile <select id="fit"><option value="preserve-seams">Preserve Original Proportions (smooth seams)</option><option value="preserve">Preserve Original Proportions (retarget rig)</option><option value="standard">Standard (fixed master bounds)</option><option value="proportional">Proportional</option><option value="anchored">Anchored</option><option value="shared">Shared (experimental)</option></select></label>
@@ -69,5 +76,40 @@ async function checkWalk(file){
 }
 el('checkInstalledWalk').onclick=()=>checkWalk(null);
 el('checkWalkFile').onclick=()=>{const file=el('walkMasterFile').files[0];if(file)checkWalk(file);else el('walkReport').textContent='Select a candidate .puppet first.'};
+const savedSelect=el('savedCharacter'),savedGrid=el('savedViewGrid'),savedStatus=el('savedViewStatus');
+let savedCharacters=[];
+function renderSavedViews(){
+ savedGrid.replaceChildren();
+ const record=savedCharacters.find(c=>c.id===savedSelect.value);
+ if(!record){savedStatus.textContent=savedCharacters.length?'Choose a character to see its views.':'No saved views yet. Generate them in Character Builder.';return}
+ const ready=record.views.filter(v=>v.state==='ready'&&v.url).length;
+ savedStatus.textContent=ready+' / '+record.views.length+' views ready';
+ for(const view of record.views){
+  const card=document.createElement('article');card.className='saved-view-card';
+  if(['view-side','view-three-quarter'].includes(view.view))card.classList.add('preferred');
+  const title=document.createElement('h3');title.textContent=view.label;card.append(title);
+  const available=view.state==='ready'&&view.url;
+  if(available){
+   const img=document.createElement('img');img.src=view.url;img.alt=record.name+' · '+view.label;card.append(img);
+   const use=document.createElement('a');use.className='view-link';use.href='/builder?'+new URLSearchParams({views:record.id,view:view.view});use.textContent='Review joints / prepare PSD';card.append(use);
+   const download=document.createElement('a');download.className='view-link';download.href=view.url;download.download=record.name+'-'+view.view+'.png';download.textContent='Download PNG';card.append(download);
+  }else{const status=document.createElement('p');status.textContent=view.state==='error'?'Generation failed — retry in Builder':'Generating or waiting';card.append(status)}
+  savedGrid.append(card);
+ }
+}
+async function loadSavedViews(){
+ el('reloadViews').disabled=true;
+ try{
+  const response=await fetch('/character-views');if(!response.ok)throw Error('Could not load saved characters');
+  savedCharacters=await response.json();
+  const last=savedSelect.value||new URLSearchParams(location.search).get('views');
+  savedSelect.replaceChildren(new Option('Choose a character',''));
+  for(const c of savedCharacters)savedSelect.add(new Option(c.name,c.id));
+  savedSelect.value=savedCharacters.some(c=>c.id===last)?last:(savedCharacters[0]?.id||'');
+  renderSavedViews();
+ }catch(e){savedStatus.textContent=e.message}finally{el('reloadViews').disabled=false}
+}
+savedSelect.onchange=renderSavedViews;el('reloadViews').onclick=loadSavedViews;
+loadSavedViews();
 refresh().catch(e=>msg.textContent=e.message);
 </script></html>
