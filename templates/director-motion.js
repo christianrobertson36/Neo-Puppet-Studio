@@ -44,6 +44,33 @@ function legVertex(v,p,pose){
  return mix(mix(upper,lower,smooth((v[1]-p.joint[1]+blend)/(2*blend))),
  foot,smooth((v[1]-p.end[1]+footBlend)/(2*footBlend)));
 }
+function armPose(p,t,action){
+ if(!p.pivot||!p.joint||!p.end||dist(p.pivot,p.joint)<2||dist(p.joint,p.end)<2)return null;
+ const side=p.name.split(' ')[0],out=p.end[0]>=p.pivot[0]?1:-1;
+ const wave=action.startsWith('wave-'),env=smooth(t/.32)*(wave?smooth((2.1-t)/.4):1);
+ if(env<=.0001)return null;
+ const a=angle(p.pivot,p.joint),b=angle(p.joint,p.end);
+ const targetUpper=out===1?-.13:Math.PI+.13;
+ const targetLower=wave?(out===1?-1.05:Math.PI+1.05)+out*.2*Math.sin(t*12):out===1?.04:Math.PI-.04;
+ const delta=(x,y)=>Math.atan2(Math.sin(y-x),Math.cos(y-x));
+ const upper=delta(a,targetUpper)*env,lower=delta(b,targetLower)*env;
+ const joint=rotate(p.joint,p.pivot,upper);
+ const end=add(rotate(p.end,p.joint,lower),sub(joint,p.joint));
+ return {joint,end,upper,lower};
+}
+function armVertex(v,p,pose){
+ const a=rotate(v,p.pivot,pose.upper);
+ const b=add(rotate(v,p.joint,pose.lower),sub(pose.joint,p.joint));
+ const axis=sub(p.end,p.pivot),len=Math.hypot(...axis)||1;
+ const rel=sub(v,p.joint),along=(rel[0]*axis[0]+rel[1]*axis[1])/len;
+ const blend=Math.max(6,dist(p.pivot,p.joint)*.15);
+ return mix(a,b,smooth((along+blend)/(2*blend)));
+}
+function gestureActions(motion){
+ const result=new Set(motion?.actions||[]);
+ for(const p of motion?.parts||[])if(p.name.endsWith('arm')&&p.pivot&&p.joint&&p.end&&dist(p.pivot,p.joint)>2&&dist(p.joint,p.end)>2)result.add('point-'+p.name.split(' ')[0]);
+ return [...result];
+}
 function triangle(g,im,source,dest){
  const [a,b,c]=source,[x,y,z]=dest;
  const den=(b[0]-a[0])*(c[1]-a[1])-(c[0]-a[0])*(b[1]-a[1]);if(Math.abs(den)<1e-6)return;
@@ -66,6 +93,15 @@ function drawLeg(g,im,p,pose){
   for(const tri of [[a,b,c],[a,c,d]])triangle(g,sprite,tri,tri.map(v=>legVertex(add(v,[x,y]),p,pose)));
  }
 }
+function drawArm(g,p,pose){
+ const [, ,w,h]=p.source,[x,y]=p.at;
+ if(!p.sprite)return;
+ const xs=[0,w/4,w/2,3*w/4,w],ys=Array.from({length:13},(_,i)=>h*i/12);
+ for(let j=0;j<ys.length-1;j++)for(let i=0;i<xs.length-1;i++){
+  const a=[xs[i],ys[j]],b=[xs[i+1],ys[j]],c=[xs[i+1],ys[j+1]],d=[xs[i],ys[j+1]];
+  for(const tri of [[a,b,c],[a,c,d]])triangle(g,p.sprite,tri,tri.map(v=>armVertex(add(v,[x,y]),p,pose)));
+ }
+}
 function draw(g,rig,action,t,options={}){
  const motion=rig.motion;if(!motion||!motion.actions.includes(action)||action==='idle'||(action.startsWith('wave-')&&t>=2.1))return false;
  // Whole-body transform is shared with facial overlays; only limbs deform.
@@ -80,6 +116,9 @@ function draw(g,rig,action,t,options={}){
   if(walk&&p.name.endsWith('leg')&&p.joint&&p.end){
    const pose=legPose(p,t,side,bob,{strength,direction:options.direction});
    if(pose){g.save();g.translate(0,bob);drawLeg(g,motion.im,p,pose);g.restore();continue}
+  }
+  if(p.name.endsWith('arm')&&p.sprite&&(action==='point-'+side||action==='wave-'+side)){
+   const pose=armPose(p,t,action);if(pose){drawArm(g,p,pose);continue}
   }
   let turn=0;
   if(p.pivot&&p.name.endsWith('arm')){
@@ -140,6 +179,6 @@ function travelAction(state,cues,time,allowed,rigId){
  if((cues||[]).some(c=>c&&Number.isFinite(c.t)&&c.t>=last.end-1e-5&&c.t<=time))return ordinary;
  return {action:'idle',time:0};
 }
-const api={cueAt,legPose,legVertex,draw,strideSpeed,travelAt,travelAction,travelDuration,travelDistanceTime,travelIntegral};
+const api={cueAt,legPose,legVertex,armPose,armVertex,gestureActions,draw,strideSpeed,travelAt,travelAction,travelDuration,travelDistanceTime,travelIntegral};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.NeoMotion=api;
 })(typeof window==='undefined'?globalThis:window);

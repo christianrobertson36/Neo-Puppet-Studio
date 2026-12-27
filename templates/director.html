@@ -22,7 +22,7 @@
 <select aria-label="Layer" id=pick></select><label>＋ Asset<input id=asset hidden type=file multiple accept="image/png,image/jpeg,image/webp"></label>
 <label>Scale <input type=range id=ps min=5 max=190></label><label>Rotate <input type=range id=pr min=-180 max=180></label>
 <select id=pfx aria-label="Movement"><option>Still</option><option>Bounce</option><option>Sway</option><option>Drift</option></select>
-<span id=rigViewControls hidden><select id=rigView aria-label="Character view"></select> <button id=rigViewSet>Set view at playhead</button> <button id=rigViewClear>Clear view cues</button> <small id=rigViewInfo></small></span><span id=rigTravelControls hidden><label>Distance <input id=rigTravelDistance type=number min=20 max=1600 value=200 step=20 aria-label="Walk distance in stage pixels"></label> <label>Artwork faces <select id=rigFacing aria-label="Original artwork direction"><option value="1">Right</option><option value="-1">Left</option></select></label> <button id=rigWalkLeft>← Walk left</button> <button id=rigWalkRight>Walk right →</button> <select id=rigTravelList aria-label="Walking paths"><option value="">Walking paths</option></select> <button id=rigTravelRemove>Remove path</button> <small id=rigTravelInfo></small></span><span id=rigMotionControls hidden><select id=rigAction aria-label="Character action"></select> <button id=rigActionPreview>Preview action</button> <button id=rigActionSet>Set at playhead</button> <button id=rigActionClear>Clear action cues</button> <label><input id=rigMirror type=checkbox> Mirror view</label> <small id=rigActionInfo></small></span><label id=rigVoiceLabel hidden><input id=rigVoice type=checkbox> Audio-reactive mouth</label><label id=rigBlinkLabel hidden><input id=rigBlink type=checkbox> Auto blink</label><label><input id=pfront type=checkbox> In front of Sid</label><label><input id=psh type=checkbox> Shadow</label>
+<details id=rigPoseControls hidden><summary>Attach pose artwork</summary><label>Trigger <select id=rigPoseSlot aria-label="Pose trigger"></select></label> <label>Height % <input id=rigPoseHeight type=number min=25 max=150 step=5 value=65 aria-label="Pose height relative to standing character"></label> <input type=file accept="image/png" id=rigPoseFile aria-label="Transparent pose PNG"> <button id=rigPoseSave>Save pose</button> <button id=rigPoseUseLibrary>Use library poses</button> <img id=rigPoseThumb hidden width=48 height=62 style="object-fit:contain" alt="Saved pose preview"> <small id=rigPoseStatus></small></details><span id=rigViewControls hidden><select id=rigView aria-label="Character view"></select> <button id=rigViewSet>Set view at playhead</button> <button id=rigViewClear>Clear view cues</button> <small id=rigViewInfo></small></span><span id=rigTravelControls hidden><label>Distance <input id=rigTravelDistance type=number min=20 max=1600 value=200 step=20 aria-label="Walk distance in stage pixels"></label> <label>Artwork faces <select id=rigFacing aria-label="Original artwork direction"><option value="1">Right</option><option value="-1">Left</option></select></label> <button id=rigWalkLeft>← Walk left</button> <button id=rigWalkRight>Walk right →</button> <select id=rigTravelList aria-label="Walking paths"><option value="">Walking paths</option></select> <button id=rigTravelRemove>Remove path</button> <small id=rigTravelInfo></small></span><span id=rigMotionControls hidden><select id=rigAction aria-label="Character action"></select> <button id=rigActionPreview>Preview action</button> <button id=rigActionSet>Set at playhead</button> <button id=rigActionClear>Clear action cues</button> <label><input id=rigMirror type=checkbox> Mirror view</label> <small id=rigActionInfo></small></span><label id=rigVoiceLabel hidden><input id=rigVoice type=checkbox> Audio-reactive mouth</label><label id=rigBlinkLabel hidden><input id=rigBlink type=checkbox> Auto blink</label><label><input id=pfront type=checkbox> In front of Sid</label><label><input id=psh type=checkbox> Shadow</label>
 <button id=toplayer>Raise</button><button id=cloneLayer>Copy</button><button id=removeLayer>Remove</button>
 <label>Camera <input type=range min=100 max=200 value=100 id=camzoom></label>
 <button id=setSave>Save set</button><label>Open set<input hidden type=file accept=".json" id=setOpen></label>
@@ -51,7 +51,7 @@
 <button id=filmPlay class=go>▶ Preview</button><button id=rewind>↤ Start</button><input type=range id=clockline min=0 max=8 step=.01 value=0 aria-label="Film position"><output id=timeFilm>0.00 s</output>
 <button id=putKey>◆ Set key</button><select aria-label="Keyframes" id=keys></select><button id=dropKey>Remove key</button><label>Pan X <input id=panX type=range min=-480 max=480 value=0></label><label>Y <input id=panY type=range min=-270 max=270 value=0></label></div></nav>
 <nav id=hbar hidden><button class=sel id=ttoggle>Timeline</button><button id=hguitar class=sel>Guitar</button><button id=hwalk class=sel>Walk</button><button id=hsing class=sel>Sing</button><button id=hspin>▶ Turn</button><div id=hviews style="display:flex;flex-wrap:wrap;gap:3px"></div><button id=hzoom>Detail</button><button id=hbg>Backdrop</button><a id=hsave hidden>↓ PNG</a></nav></div>
-<script src="/director-motion.js"></script><script src="/director-views.js"></script><script type="application/json" id="sidAngles">null</script>
+<script src="/director-motion.js"></script><script src="/director-views.js"></script><script src="/director-poses.js"></script><script type="application/json" id="sidAngles">null</script>
 <script>
 (()=>{
 let q=id=>document.getElementById(id),p=q('hd'),main=q('hdmain'),pics=[],idx=0,start=null,timer,detail=false,bg=0,btns=[],db
@@ -227,13 +227,33 @@ song.addEventListener('seeked',()=>{if(timeline){at=song.currentTime;tickCut()}}
 
 let items=[],selected=-1,dySid=0,dragSet=null,roomCache
 const panel=q('setPanel'),pick=q('pick'),sel=()=>items[selected]
-const motionNames={idle:"Idle",walk:"Walk in place (preview)","wave-left":"Raise / wave left arm","wave-right":"Raise / wave right arm"};
+const motionNames={...NeoPoses.names,idle:"Idle",walk:"Walk in place (preview)","wave-left":"Raise / wave left arm","wave-right":"Raise / wave right arm"};
 const liveMotion=new Map(),liveViews=new Map();
 function sceneTime(){return Math.max(0,clock-base(shot))}
 function viewedRig(a){
  if(!a?.rig)return null;
  const views=NeoViews.cleanViews(a.rigViews,p=>rigs.has(p)), view=NeoViews.chooseView(views,a.rigBaseView,a.rigViewCues,sceneTime(),!playing?liveViews.get(a.id):null);
  return rigs.get(views[view])||rigs.get(a.rig);
+}
+function posesFor(a,rig){
+ if(!rig)return {};
+ const source=a?.rigPoses&&Object.hasOwn(a.rigPoses,rig.id)?a.rigPoses[rig.id]:posePresets.get(rig.id);
+ return NeoPoses.cleanPoses(source,p=>assets.has(p));
+}
+function actorActions(a,rig){return rig?NeoPoses.actions(rig.motion?.actions,posesFor(a,rig)):[]}
+function snapshotPoses(a){
+ const out={...(a.rigPoses||{})};
+ const refs=[a.rig,...Object.values(a.rigViews||{})];
+ for(const path of refs){const rig=rigs.get(path);if(rig&&!Object.hasOwn(out,rig.id))out[rig.id]=posesFor(a,rig)}
+ return out;
+}
+let poseEditRig='';
+function refreshPoseChoice(a=sel(),rig=viewedRig(a)){
+ if((rig?.id||'')!==poseEditRig){q('rigPoseFile').value='';poseEditRig=rig?.id||''}
+ q('rigPoseUseLibrary').disabled=!rig||!Object.keys(posePresets.get(rig.id)||{}).length;
+ const pose=posesFor(a,rig)[q('rigPoseSlot').value],img=q('rigPoseThumb');
+ q('rigPoseHeight').value=pose?.height||NeoPoses.defaults[q('rigPoseSlot').value]||100;
+ img.hidden=!pose;if(pose)img.src=assets.get(pose.image).src;
 }
 function travelFor(a){return NeoMotion.travelAt(a?.rigTravel,sceneTime(),a?.rigCues,a?.rigViewCues)}
 function activeView(a){return NeoViews.chooseView(NeoViews.cleanViews(a?.rigViews,p=>rigs.has(p)),a?.rigBaseView,a?.rigViewCues,sceneTime(),!playing?liveViews.get(a?.id):null)}
@@ -249,8 +269,10 @@ function refreshSet(i=selected){
  if(view)q('rigView').value=view;
  q('rigViewInfo').textContent=(a?.rigViewCues?.length||0)+' view cue(s)';
  const asset=viewedRig(a),face=asset?.patches;
- const actions=asset?.motion?.actions||[];
- q('rigMotionControls').hidden=actions.length===0;
+ const actions=actorActions(a,asset);
+ q('rigMotionControls').hidden=actions.length<=1;
+ q('rigPoseControls').hidden=!asset;
+ refreshPoseChoice(a,asset);
  const paths=Array.isArray(a?.rigTravel)?a.rigTravel.filter(p=>p&&Number.isFinite(p.t)&&Number.isFinite(p.dx)):[];
  q('rigTravelControls').hidden=!actions.includes('walk')&&!paths.length;
  q('rigWalkLeft').disabled=q('rigWalkRight').disabled=!actions.includes('walk');
@@ -259,13 +281,13 @@ function refreshSet(i=selected){
  q('rigTravelRemove').disabled=true;
  q('rigTravelInfo').textContent=paths.length+' path(s) · speed matched to stride';
  let action=q('rigAction').value;
- q('rigAction').replaceChildren(...actions.map(k=>new Option(motionNames[k],k)));
+ q('rigAction').replaceChildren(...actions.map(k=>new Option(motionNames[k]+(posesFor(a,asset)[k]?' · artwork':''),k)));
  q('rigAction').value=actions.includes(action)?action:'idle';
  const heading=travelFor(a).last,travelHeading=!!(asset&&heading?.rig===asset.id);
  q('rigMirror').checked=travelHeading?heading.mirror:!!a?.rigMirror;
  q('rigMirror').disabled=travelHeading;
  q('rigMirror').title=travelHeading?'Walking paths determine heading for this angle.':'Mirror the character artwork';
- q('rigActionInfo').textContent=(a?.rigCues?.length||0)+' cue(s) · Q/E wave · W walk · S idle';
+ q('rigActionInfo').textContent=(a?.rigCues?.length||0)+' cue(s) · Q/E wave · A/D point · Z sit · G guitar · W walk · S idle';
  q('rigVoiceLabel').hidden=!face||!Object.keys(face).some(n=>!n.endsWith('blink'));
  q('rigBlinkLabel').hidden=!face||!Object.keys(face).some(n=>n.endsWith('blink'));
  q('rigVoice').checked=a?.rigVoice!==false;q('rigBlink').checked=a?.rigBlink!==false;
@@ -280,7 +302,7 @@ q('rigVoice').onchange=()=>{if(sel()?.rig)sel().rigVoice=q('rigVoice').checked};
 q('rigBlink').onchange=()=>{if(sel()?.rig)sel().rigBlink=q('rigBlink').checked};
 function chooseAction(action,record){
  const a=sel(),rig=viewedRig(a);
- if(!rig?.motion?.actions.includes(action))return;
+ if(!actorActions(a,rig).includes(action))return;
  a.id??=uid();
  if(record){
   if(!readyDesk||playing)return note('Pause the film before setting an action cue');
@@ -334,12 +356,12 @@ q('rigActionClear').onclick=()=>{const a=sel();if(!a?.rig||playing)return;a.rigC
 q('rigMirror').onchange=()=>{if(sel()?.rig&&!playing){sel().rigMirror=q('rigMirror').checked;rememberShot()}};
 window.addEventListener('keydown',e=>{
  if(e.repeat||e.ctrlKey||e.altKey||e.metaKey||e.target?.closest('input,select,textarea,[contenteditable]')||panel.hidden||!sel()?.rig||!readyDesk)return;
- const a=({q:'wave-left',e:'wave-right',w:'walk',s:'idle'})[e.key.toLowerCase()];
- if(a&&viewedRig(sel())?.motion?.actions.includes(a)){e.preventDefault();q('rigAction').value=a;chooseAction(a,false)}
+ const a=({q:'wave-left',e:'wave-right',w:'walk',s:'idle',a:'point-left',d:'point-right',z:'sit',g:'guitar'})[e.key.toLowerCase()];
+ if(a&&actorActions(sel(),viewedRig(sel())).includes(a)){e.preventDefault();q('rigAction').value=a;chooseAction(a,false)}
 });
 
 q('toplayer').onclick=()=>{items.push(...items.splice(selected,1));refreshSet(items.length-1)}
-q('cloneLayer').onclick=()=>{items.push({...sel(),id:uid(),rigCues:structuredClone(sel().rigCues||[]),rigViewCues:structuredClone(sel().rigViewCues||[]),rigTravel:structuredClone(sel().rigTravel||[]),x:sel().x+65});refreshSet(items.length-1)}
+q('cloneLayer').onclick=()=>{items.push({...sel(),id:uid(),rigCues:structuredClone(sel().rigCues||[]),rigViewCues:structuredClone(sel().rigViewCues||[]),rigTravel:structuredClone(sel().rigTravel||[]),rigPoses:structuredClone(snapshotPoses(sel())),x:sel().x+65});refreshSet(items.length-1)}
 q('removeLayer').onclick=()=>{items.splice(selected,1);refreshSet(-1)}
 function prop(name,im,x,y,size,front=false,fx='Still',tile=-1){return {name,im,x,y,size,front,fx,tile,rot:0,shadow:true}}
 function boxOf(a){
@@ -359,11 +381,20 @@ function paintSet(front){
  const rig=viewedRig(a);
  if(rig&&(travel.last?.rig===rig.id?travel.last.mirror:a.rigMirror))g.scale(-1,1);
  let motionResult=false;
- if(rig?.motion&&a.tile<0&&window.NeoMotion){
+ if(rig&&a.tile<0&&window.NeoMotion){
   const preview=!playing&&liveMotion.get(a.id);
-  const cue=preview?{action:preview.action,time:(performance.now()-preview.start)/1000}:NeoMotion.travelAction(travel,a.rigCues,sceneTime(),rig.motion.actions,rig.id);
-  g.save();g.translate(-W/2,-H/2);g.scale(W/w,H/h);
-  motionResult=NeoMotion.draw(g,rig,cue.action,cue.time,cue);g.restore();
+  const cue=preview?{action:preview.action,time:(performance.now()-preview.start)/1000}:NeoMotion.travelAction(travel,a.rigCues,sceneTime(),actorActions(a,rig),rig.id);
+  const poseArt=NeoPoses.poseAt(posesFor(a,rig),cue.action,cue.time),poseImage=poseArt&&assets.get(poseArt.image);
+  if(poseImage){
+   const p=NeoPoses.geometry(H,poseArt.height,poseImage.naturalWidth,poseImage.naturalHeight);
+   g.drawImage(poseImage,-p.w/2,p.y,p.w,p.h);
+   // Do not overlay standing facial pixels or apply its mesh to a different pose.
+   g.restore();continue;
+  }
+  if(rig.motion){
+   g.save();g.translate(-W/2,-H/2);g.scale(W/w,H/h);
+   motionResult=NeoMotion.draw(g,rig,cue.action,cue.time,cue);g.restore();
+  }
  }
  if(!motionResult)g.drawImage(rig?.im||a.im,u,v,w,h,-W/2,-H/2,W,H);
  if(rig&&a.tile<0){
@@ -473,7 +504,7 @@ if(!Array.isArray(a)||![8,11,14,15,17].includes(a.length)||!a.every(s=>typeof s=
 let imgs=a.map(s=>{let im=new Image();im.src=s;im.alt='Sid';return im});await Promise.all(imgs.map(im=>im.decode()))
 pics.forEach(im=>im.remove());pics=imgs;for(let im of pics)main.prepend(im);show(0)
 if(save&&db)db.transaction('angles','readwrite').objectStore('angles').put(a,'sid')}
-let film=[],shot=0,clock=0,playing=false,epoch=0,making=false,soundFile,soundPath,poseSheet,files=[],assets=new Map(),paths=new Map(),rigs=new Map(),viewSets=new Map(),readyDesk=false
+let film=[],shot=0,clock=0,playing=false,epoch=0,making=false,soundFile,soundPath,poseSheet,files=[],assets=new Map(),paths=new Map(),rigs=new Map(),viewSets=new Map(),posePresets=new Map(),readyDesk=false
 const note=s=>q('notice').textContent=s,uid=()=>Date.now()+'_'+Math.random().toString(36).slice(2,8),safeName=s=>s.replace(/[^a-z0-9_-]/ig,'_').slice(0,36)||'Film',base=i=>film.slice(0,i).reduce((n,v)=>n+v.len,0),endFilm=()=>base(film.length),cur=()=>film[shot]
 const getJSON=async path=>{let r=await fetch('/'+path);if(!r.ok)throw Error(path);return r.json()}
 async function put(path,data){let r=await fetch('/'+path,{method:'POST',headers:{'X-Neo':'studio'},body:data});if(!r.ok&&r.status!==409)throw Error(path+' '+r.status);if(!files.includes(path))files.push(path)}
@@ -505,13 +536,80 @@ async function loadRig(path){
     for(const point of [p.pivot,p.joint,p.end])if(point!=null&&(!Array.isArray(point)||point.length!==2||!point.every(Number.isFinite)))throw Error('Invalid joint');
     if(p.name!=='static'&&!p.pivot)throw Error('Missing pivot');
     let sprite=null;
-    if(p.name.endsWith('leg')&&p.joint&&p.end){sprite=document.createElement('canvas');sprite.width=w;sprite.height=h;sprite.getContext('2d').drawImage(sheet,x,y,w,h,0,0,w,h)}
+    if(p.name!=='static'&&p.joint&&p.end){sprite=document.createElement('canvas');sprite.width=w;sprite.height=h;sprite.getContext('2d').drawImage(sheet,x,y,w,h,0,0,w,h)}
     return {...p,sprite};
    });
-   motion={...md,im:sheet,parts};
+   motion={...md,im:sheet,parts};motion.actions=NeoMotion.gestureActions(motion);
   }catch(e){note('Motion disabled: '+e.message)}
  }
  const rig={...data,im,face,patches,motion};rigs.set(path,rig);return rig;
+}
+async function cropPose(file){
+ if(!file||file.size<24||file.size>20_000_000)throw Error('Choose a PNG under 20 MB');
+ const header=new Uint8Array(await file.slice(0,24).arrayBuffer()),dv=new DataView(header.buffer);
+ if(![137,80,78,71,13,10,26,10].every((v,i)=>header[i]===v))throw Error('Use a PNG');
+ const w=dv.getUint32(16),h=dv.getUint32(20);
+ if(!w||!h||w*h>16_000_000)throw Error('Pose must be under 16 megapixels');
+ const url=URL.createObjectURL(file),im=new Image;
+ try{
+  im.src=url;await im.decode();if(im.naturalWidth!==w||im.naturalHeight!==h)throw Error('Unexpected PNG dimensions');
+  const c=document.createElement('canvas');c.width=w;c.height=h;
+  const ctx=c.getContext('2d',{willReadFrequently:true});ctx.drawImage(im,0,0);
+  const pixels=ctx.getImageData(0,0,w,h).data;
+  let l=w,t=h,r=0,b=0,trans=0;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+   const alpha=pixels[(y*w+x)*4+3];
+   if(alpha){l=Math.min(l,x);t=Math.min(t,y);r=Math.max(r,x+1);b=Math.max(b,y+1)}
+   if(alpha===0&&(x===0||y===0||x===w-1||y===h-1))trans++;
+  }
+  if(r<=l||b<=t||trans<Math.max(1,(w+h)*.04))throw Error('Pose needs a transparent background and visible character');
+  const cropped=document.createElement('canvas');cropped.width=r-l;cropped.height=b-t;
+  cropped.getContext('2d').drawImage(c,l,t,r-l,b-t,0,0,r-l,b-t);
+  return await new Promise((ok,no)=>cropped.toBlob(blob=>blob?ok(blob):no(Error('Could not encode pose')),'image/png'));
+ }finally{URL.revokeObjectURL(url)}
+}
+q('rigPoseSlot').replaceChildren(...NeoPoses.slots.map(k=>new Option(NeoPoses.names[k],k)));
+q('rigPoseSlot').onchange=()=>refreshPoseChoice();
+q('rigPoseUseLibrary').onclick=()=>{
+ const a=sel(),rig=viewedRig(a),preset=rig&&posePresets.get(rig.id);
+ if(!a?.rig||!preset||playing)return;
+ a.rigPoses={...snapshotPoses(a),[rig.id]:{...preset}};
+ rememberShot();refreshSet();note('Saved pose library applied to this character angle');
+};
+q('rigPoseSave').onclick=async()=>{
+ const a=sel(),rig=viewedRig(a),action=q('rigPoseSlot').value,height=Number(q('rigPoseHeight').value),file=q('rigPoseFile').files[0],status=q('rigPoseStatus');
+ if(!rig||playing||!NeoPoses.slots.includes(action)||!Number.isFinite(height)||height<25||height>150)return status.textContent='Pause and choose a pose height between 25% and 150%.';
+ const existing=posesFor(a,rig)[action];
+ if(!file&&!existing)return status.textContent='Choose a transparent PNG showing this character and view.';
+ q('rigPoseSave').disabled=true;
+ try{
+  status.textContent='Preparing pose…';
+  let image=existing?.image;
+  if(file){const blob=await cropPose(file);image='Assets/RigPose_'+uid()+'.png';await put(image,blob);await imageAt(image);}
+  const poses={...(posePresets.get(rig.id)||{}),...posesFor(a,rig),[action]:{image,height}};
+  const path='Assets/PoseSet_'+rig.id+'_'+uid()+'.json';
+  await put(path,JSON.stringify({version:1,rig:rig.id,poses}));
+  posePresets.set(rig.id,poses);
+  a.rigPoses={...snapshotPoses(a),[rig.id]:poses};
+  if(items.includes(a)){rememberShot();refreshSet();}
+  q('rigPoseFile').value='';status.textContent='Saved to character pose library. Choose '+NeoPoses.names[action]+' in Actions.';
+ }catch(e){status.textContent=e.message}finally{q('rigPoseSave').disabled=false}
+};
+async function loadPosePresets(){
+ // New immutable versions sort chronologically by filename for each rig.
+ const latest=new Map();
+ for(const path of files.filter(p=>/^Assets\/PoseSet_[a-f0-9]{32}_[0-9]+_[a-z0-9]+\.json$/.test(p)).sort()){
+  const id=path.split('_')[1];latest.set(id,path);
+ }
+ for(const [id,path] of latest){
+  try{
+   const data=await getJSON(path);
+   if(data.version!==1||data.rig!==id)continue;
+   const poses=NeoPoses.cleanPoses(data.poses,p=>files.includes(p));
+   for(const p of Object.values(poses))await imageAt(p.image);
+   posePresets.set(id,poses);
+  }catch(e){note('Pose library skipped: '+e.message)}
+ }
 }
 function viewSetRows(){
  const holder=q('rigViewRows'),prior={};
@@ -549,7 +647,7 @@ async function refreshRigLibrary(){
    if(d.version===1&&typeof d.name==='string'&&Object.keys(views).length>=2)viewSets.set(path,{name:d.name.slice(0,80),views,version:1});
   }catch(e){note('View set skipped: '+e.message)}
  }
- viewSetRows();
+ await loadPosePresets();viewSetRows();
 }
 q('rigRefresh').onclick=async()=>{try{await refreshRigLibrary();buildLibrary();note('Character library refreshed')}catch(e){note(e.message)}};
 q('rigImport').onchange=async e=>{
@@ -584,7 +682,7 @@ async function startDesk(local){
  note('TrueNAS • NeoStudio • Ready')
  }catch(e){msg('Setup failed • '+e.message)}
 }
-function capture(){return {name:q('sceneName').value,len:Math.min(3600,Math.max(.1,+q('lengthS').value||8)),bg:q('hscene').value,scene,items:items.map(a=>({...a})),sid:q('sidMode').value,idx,mirror,close:q('hportrait').checked,mood:q('hmood').value,keys:cur()?.keys||[],...frame()}}
+function capture(){return {name:q('sceneName').value,len:Math.min(3600,Math.max(.1,+q('lengthS').value||8)),bg:q('hscene').value,scene,items:items.map(a=>a.rig?({...a,rigPoses:snapshotPoses(a)}):({...a})),sid:q('sidMode').value,idx,mirror,close:q('hportrait').checked,mood:q('hmood').value,keys:cur()?.keys||[],...frame()}}
 function frame(){return {x:+q('hx').value,y:dySid,size:+q('hsize').value,z:+q('camzoom').value,px:+q('panX').value,py:+q('panY').value,layers:items.map(a=>{a.id??=uid();return {id:a.id,x:a.x,y:a.y,size:a.size,rot:a.rot}})}}
 function rememberShot(){if(!readyDesk)return;items.forEach(a=>a.id??=uid());film[shot]=capture()}
 function setActor(){let v=q('sidMode').value;if(pics.length<11&&v!=='Hidden'){q('sidMode').value=v='Hidden';note('Sid artwork not loaded; other characters are available in Assets')}if(v==='Sing'&&![0,1,7].includes(idx))idx=0;mode=v==='Walk'?'walk':v==='Guitar'?'guitar':'sing';if(mode==='guitar')idx=0;q('hwalktools').hidden=mode!=='walk';q('hsingtools').hidden=mode==='walk';q('hface').hidden=mode!=='sing'}
@@ -629,7 +727,7 @@ async function saveFilm(){halt();rememberShot();note('Saving project…');try{
  }catch(e){note('Save failed • '+e.message)}}
 q('saveProject').onclick=saveFilm
 q('openProject').onclick=async()=>{let path=q('projects').value;if(!path||!confirm('Open saved project? Unsaved changes will be lost.'))return;halt();try{let a=await getJSON(path)
- await refreshRigLibrary();for(let v of a.shots){if(v.scene)v.scene=await imageAt(v.scene);for(let it of v.items){it.im=await imageAt(it.im);if(it.rig)await loadRig(it.rig)}}
+ await refreshRigLibrary();for(let v of a.shots){if(v.scene)v.scene=await imageAt(v.scene);for(let it of v.items){it.im=await imageAt(it.im);if(it.rig)await loadRig(it.rig);for(const poses of Object.values(it.rigPoses||{}))for(const p of Object.values(NeoPoses.cleanPoses(poses,p=>files.includes(p))))await imageAt(p.image)}}
  if(a.soundPath&&/^Audio\/[\w-]+\.bin$/.test(a.soundPath)){let r=await fetch('/'+a.soundPath);if(!r.ok)throw Error('Missing soundtrack');let f=new File([await r.blob()],'Music',{type:a.mime});q('hfile').onchange({target:{files:[f]}});soundPath=a.soundPath}
  else{song.removeAttribute('src');song.load();soundFile=soundPath=null}
  film=a.shots;q('projectName').value=a.name;q('bodyMotion').value=a.motion;motionSetting();switchShot(0);note('Opened • '+a.name)}catch(e){note('Open failed • '+e.message)}}
@@ -645,12 +743,12 @@ function buildLibrary(){let bar=q('actions');bar.replaceChildren()
   tile(set.name+' · '+Object.keys(set.views).length+' views',rig.im,()=>{
    const actor=prop(set.name,rig.im,960,620,64,true,'Still',-1);
    Object.assign(actor,{rig:set.views[first],rigViews:{...set.views},rigBaseView:first,rigViewCues:[],rigCues:[],rigVoice:true,rigBlink:true});
-   items.push(actor);editSet(true);refreshSet(items.length-1);note(set.name+' added. Select an angle in Layers and set it at the playhead.');
+   actor.rigPoses=snapshotPoses(actor);items.push(actor);editSet(true);refreshSet(items.length-1);note(set.name+' added. Select an angle in Layers and set it at the playhead.');
   });
  }
  for(const [path,rig] of rigs)tile(rig.name+(rig.motion?' · motion':''),rig.im,()=>{
   const actor=prop(rig.name,rig.im,960,620,64,true,'Still',-1);
-  actor.rig=path;actor.rigCues=[];actor.rigVoice=true;actor.rigBlink=true;items.push(actor);editSet(true);refreshSet(items.length-1);
+  actor.rig=path;actor.rigCues=[];actor.rigVoice=true;actor.rigBlink=true;actor.rigPoses=snapshotPoses(actor);items.push(actor);editSet(true);refreshSet(items.length-1);
   note(rig.name+' added. '+(rig.motion?'Actions available in Layers. ':'')+(Object.keys(rig.patches).length?'Use Layers to adjust movement and available face controls.':'No populated face slots.'));
  });
  if(poseSheet)for(let j=3;j<=6;j++)q('sidMode').options[j].disabled=false; if(poseSheet)['Sit','Point','Wave','Tea'].forEach((n,i)=>tile(n,poseSheet,()=>{q('sidMode').value=n;setActor()},i))
