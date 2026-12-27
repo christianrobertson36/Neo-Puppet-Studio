@@ -11,8 +11,8 @@ const sub=(a,b)=>[a[0]-b[0],a[1]-b[1]];
 const mix=(a,b,u)=>[a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u];
 function cueAt(cues,t,actions){
  let last=null;
- for(const c of cues||[])if(c&&Number.isFinite(c.t)&&c.t>=0&&c.t<=t&&actions.includes(c.action)&&(!last||c.t>=last.t))last=c;
- return last?{action:last.action,time:Math.max(0,t-last.t)}:{action:'idle',time:0};
+ for(const c of cues||[])if(c&&Number.isFinite(c.t)&&c.t>=0&&c.t<=t&&typeof c.action==='string'&&(!last||c.t>=last.t))last=c;
+ return last&&actions.includes(last.action)?{action:last.action,time:Math.max(0,t-last.t)}:{action:'idle',time:0};
 }
 function legPose(p,t,side,bob){
  const hip=p.pivot,knee=p.joint,ankle=p.end;
