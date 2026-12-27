@@ -14,7 +14,7 @@ function cueAt(cues,t,actions){
  for(const c of cues||[])if(c&&Number.isFinite(c.t)&&c.t>=0&&c.t<=t&&typeof c.action==='string'&&(!last||c.t>=last.t))last=c;
  return last&&actions.includes(last.action)?{action:last.action,time:Math.max(0,t-last.t)}:{action:'idle',time:0};
 }
-function legPose(p,t,side,bob){
+function legPose(p,t,side,bob,options={}){
  const hip=p.pivot,knee=p.joint,ankle=p.end;
  const a=dist(hip,knee),b=dist(knee,ankle);
  if(a<2||b<2||t<=.001)return null;
@@ -23,8 +23,8 @@ function legPose(p,t,side,bob){
  const swing=u>=.56, q=swing?(u-.56)/.44:u/.56;
  const step=.087*(a+b),dx=step*(swing?2*smooth(q)-1:1-2*q);
  const lift=swing?.078*(a+b)*Math.sin(Math.PI*q):0;
- const strength=smooth(t/.3);
- const target=[ankle[0]+dx*strength,ankle[1]-lift*strength-bob];
+ const strength=options.strength??smooth(t/.3);
+ const target=[ankle[0]+dx*strength*(options.direction===-1?-1:1),ankle[1]-lift*strength-bob];
  let d=dist(hip,target),dir=angle(hip,target);
  d=clamp(d,Math.abs(a-b)+.01,a+b-.01);
  const end=[hip[0]+Math.cos(dir)*d,hip[1]+Math.sin(dir)*d];
@@ -66,17 +66,19 @@ function drawLeg(g,im,p,pose){
   for(const tri of [[a,b,c],[a,c,d]])triangle(g,sprite,tri,tri.map(v=>legVertex(add(v,[x,y]),p,pose)));
  }
 }
-function draw(g,rig,action,t){
+function draw(g,rig,action,t,options={}){
  const motion=rig.motion;if(!motion||!motion.actions.includes(action)||action==='idle'||(action.startsWith('wave-')&&t>=2.1))return false;
  // Whole-body transform is shared with facial overlays; only limbs deform.
- const walk=action==='walk',strength=walk?smooth(t/.3):1;
+ const walk=action==='walk',ramp=Number.isFinite(options.duration)?Math.min(.3,options.duration/2):.3;
+ const strength=walk?Math.min(smooth(t/Math.max(.001,ramp)),Number.isFinite(options.duration)?smooth((options.duration-t)/Math.max(.001,ramp)):1):1;
+ if(walk&&strength<=.0001)return false;
  const bob=walk?rig.height*.012*strength*(.6+.4*Math.cos(4*Math.PI*t/1.12)):0;
  // Use actual artwork rather than a resized full-image crop for every limb.
  for(const p of motion.parts){
   const [u,v,w,h]=p.source,[x,y]=p.at;
   const side=p.name.split(' ')[0];
   if(walk&&p.name.endsWith('leg')&&p.joint&&p.end){
-   const pose=legPose(p,t,side,bob);
+   const pose=legPose(p,t,side,bob,{strength,direction:options.direction});
    if(pose){g.save();g.translate(0,bob);drawLeg(g,motion.im,p,pose);g.restore();continue}
   }
   let turn=0;
@@ -94,6 +96,50 @@ function draw(g,rig,action,t){
  }
  return {bob};
 }
-const api={cueAt,legPose,legVertex,draw};
+function strideSpeed(parts,pixelScale){
+ const legs=['left leg','right leg'].map(name=>(parts||[]).find(p=>p.name===name));
+ if(!Number.isFinite(pixelScale)||pixelScale<=0||legs.some(p=>!p?.pivot||!p.joint||!p.end))return 0;
+ const lengths=legs.map(p=>dist(p.pivot,p.joint)+dist(p.joint,p.end));
+ // Match the linear backwards ankle travel during stance to forward stage travel.
+ return lengths.reduce((a,b)=>a+b,0)/2*.174/(1.12*.56)*pixelScale;
+}
+function travelDistanceTime(duration){
+ return duration>0?duration-Math.min(.3,duration/2):0;
+}
+function travelDuration(distance,speed){
+ if(!Number.isFinite(distance)||!Number.isFinite(speed)||distance<=0||speed<=0)return 0;
+ const steady=distance/speed;return steady<.3?steady*2:steady+.3;
+}
+function travelIntegral(elapsed,duration){
+ if(duration<=0)return 0;
+ const r=Math.min(.3,duration/2),t=clamp(elapsed,0,duration),area=x=>r*((x/r)**3-.5*(x/r)**4);
+ if(t<r)return area(t);
+ if(t>duration-r)return travelDistanceTime(duration)-area(duration-t);
+ return t-r/2;
+}
+function validTravel(c){return c&&Number.isFinite(c.t)&&c.t>=0&&Number.isFinite(c.duration)&&c.duration>0&&c.duration<=3600&&Number.isFinite(c.dx)&&Math.abs(c.dx)<=10000&&Math.abs(c.dx)>0&&[1,-1].includes(c.direction)&&typeof c.rig==='string'}
+function travelAt(cues,time,actions=[],views=[]){
+ const list=(Array.isArray(cues)?cues:[]).filter(validTravel).slice().sort((a,b)=>a.t-b.t);
+ const interrupt=[...(Array.isArray(actions)?actions:[]),...(Array.isArray(views)?views:[])].map(c=>c?.t).filter(Number.isFinite);
+ let offset=0,last=null;
+ for(let i=0;i<list.length;i++){
+  const c=list[i];if(c.t>time)break;
+  const end=Math.min(c.t+c.duration,list[i+1]?.t??Infinity,...interrupt.filter(t=>t>c.t+1e-5));
+  if(end<=c.t)continue;
+  const elapsed=Math.max(0,Math.min(time,end)-c.t);
+  offset+=c.dx*travelIntegral(elapsed,end-c.t)/travelDistanceTime(c.duration);
+  last={...c,end,elapsed,active:time<end,mirror:Math.sign(c.dx)!==c.direction};
+ }
+ return {offset,last};
+}
+function travelAction(state,cues,time,allowed,rigId){
+ const ordinary=cueAt(cues,time,allowed),last=state.last;
+ if(!last)return ordinary;
+ if(last.active)return allowed.includes('walk')&&last.rig===rigId?
+  {action:'walk',time:last.elapsed,duration:last.end-last.t,direction:last.direction}:{action:'idle',time:0};
+ if((cues||[]).some(c=>c&&Number.isFinite(c.t)&&c.t>=last.end-1e-5&&c.t<=time))return ordinary;
+ return {action:'idle',time:0};
+}
+const api={cueAt,legPose,legVertex,draw,strideSpeed,travelAt,travelAction,travelDuration,travelDistanceTime,travelIntegral};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.NeoMotion=api;
 })(typeof window==='undefined'?globalThis:window);

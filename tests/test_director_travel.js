@@ -1,0 +1,28 @@
+const assert=require('node:assert/strict');
+const {strideSpeed,travelDuration,travelDistanceTime,travelIntegral,travelAt,travelAction,legPose}=require('../templates/director-motion.js');
+const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,`${a} != ${b}`);
+const right={name:'right leg',pivot:[324.4351851851852,843.5879629629629],joint:[245,1094],end:[225,1279]};
+const left={name:'left leg',pivot:[474,842],joint:[475,1062],end:[477,1245]};
+const speed=strideSpeed([left,right],.45);assert.ok(speed>40&&speed<70);
+assert.equal(strideSpeed([left],.45),0);
+const duration=travelDuration(220,speed);near(travelDistanceTime(duration)*speed,220);
+near(travelIntegral(0,duration),0);near(travelIntegral(duration,duration),travelDistanceTime(duration));
+const rig='corrected',paths=[{t:1,duration,dx:220,rig,direction:1},{t:8,duration,dx:-220,rig,direction:1}];
+near(travelAt(paths,0).offset,0);
+const middle=travelAt(paths,1+duration/2);near(middle.offset,110);assert.ok(middle.last.active);assert.equal(middle.last.mirror,false);
+near(travelAt(paths,1+duration).offset,220);
+assert.equal(travelAction(middle,[],1+duration/2,['idle','walk'],rig).action,'walk');
+assert.equal(travelAction(middle,[],1+duration/2,['idle'],'different-view').action,'idle');
+assert.equal(travelAction(travelAt(paths,7),[],7,['idle','walk'],rig).action,'idle');
+assert.equal(travelAt(paths,9).last.mirror,true);
+near(travelAt(paths,8+duration).offset,0);
+const interruption=[{t:2.5,action:'wave-left'}],stopped=travelAt(paths,3,interruption);
+assert.ok(!stopped.last.active);assert.ok(stopped.offset>0&&stopped.offset<220);
+near(stopped.offset,travelAt(paths,4,interruption).offset);
+assert.equal(travelAction(stopped,interruption,3,['idle','walk','wave-left'],rig).action,'wave-left');
+const turned=travelAt(paths,3,[],[{t:2,view:'front'}]);assert.ok(!turned.last.active);assert.equal(travelAction(turned,[],3,['idle','walk'],rig).action,'idle');
+// In the constant-speed part, successive position differences match the intended stride speed.
+const a=travelAt(paths,2).offset,b=travelAt(paths,2.1).offset;near((b-a)/.1,speed);
+const leftArt=legPose(left,.8,'left',0,{direction:-1}),rightArt=legPose(left,.8,'left',0,{direction:1});
+assert.ok(leftArt.ankle[0]!==rightArt.ankle[0]);
+console.log('Travel: stride-matched speed, mirror, easing, exact endpoints, cue interruptions, unsupported view and repeatable timeline passed');
