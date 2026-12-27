@@ -22,7 +22,7 @@
 <select aria-label="Layer" id=pick></select><label>＋ Asset<input id=asset hidden type=file multiple accept="image/png,image/jpeg,image/webp"></label>
 <label>Scale <input type=range id=ps min=5 max=190></label><label>Rotate <input type=range id=pr min=-180 max=180></label>
 <select id=pfx aria-label="Movement"><option>Still</option><option>Bounce</option><option>Sway</option><option>Drift</option></select>
-<label id=rigVoiceLabel hidden><input id=rigVoice type=checkbox> Audio-reactive mouth</label><label id=rigBlinkLabel hidden><input id=rigBlink type=checkbox> Auto blink</label><label><input id=pfront type=checkbox> In front of Sid</label><label><input id=psh type=checkbox> Shadow</label>
+<span id=rigMotionControls hidden><select id=rigAction aria-label="Character action"></select> <button id=rigActionPreview>Preview action</button> <button id=rigActionSet>Set at playhead</button> <button id=rigActionClear>Clear action cues</button> <label><input id=rigMirror type=checkbox> Mirror view</label> <small id=rigActionInfo></small></span><label id=rigVoiceLabel hidden><input id=rigVoice type=checkbox> Audio-reactive mouth</label><label id=rigBlinkLabel hidden><input id=rigBlink type=checkbox> Auto blink</label><label><input id=pfront type=checkbox> In front of Sid</label><label><input id=psh type=checkbox> Shadow</label>
 <button id=toplayer>Raise</button><button id=cloneLayer>Copy</button><button id=removeLayer>Remove</button>
 <label>Camera <input type=range min=100 max=200 value=100 id=camzoom></label>
 <button id=setSave>Save set</button><label>Open set<input hidden type=file accept=".json" id=setOpen></label>
@@ -51,7 +51,7 @@
 <button id=filmPlay class=go>▶ Preview</button><button id=rewind>↤ Start</button><input type=range id=clockline min=0 max=8 step=.01 value=0 aria-label="Film position"><output id=timeFilm>0.00 s</output>
 <button id=putKey>◆ Set key</button><select aria-label="Keyframes" id=keys></select><button id=dropKey>Remove key</button><label>Pan X <input id=panX type=range min=-480 max=480 value=0></label><label>Y <input id=panY type=range min=-270 max=270 value=0></label></div></nav>
 <nav id=hbar hidden><button class=sel id=ttoggle>Timeline</button><button id=hguitar class=sel>Guitar</button><button id=hwalk class=sel>Walk</button><button id=hsing class=sel>Sing</button><button id=hspin>▶ Turn</button><div id=hviews style="display:flex;flex-wrap:wrap;gap:3px"></div><button id=hzoom>Detail</button><button id=hbg>Backdrop</button><a id=hsave hidden>↓ PNG</a></nav></div>
-<script type="application/json" id="sidAngles">null</script>
+<script src="/director-motion.js"></script><script type="application/json" id="sidAngles">null</script>
 <script>
 (()=>{
 let q=id=>document.getElementById(id),p=q('hd'),main=q('hdmain'),pics=[],idx=0,start=null,timer,detail=false,bg=0,btns=[],db
@@ -227,12 +227,21 @@ song.addEventListener('seeked',()=>{if(timeline){at=song.currentTime;tickCut()}}
 
 let items=[],selected=-1,dySid=0,dragSet=null,roomCache
 const panel=q('setPanel'),pick=q('pick'),sel=()=>items[selected]
+const motionNames={idle:"Idle",walk:"Walk in place (preview)","wave-left":"Raise / wave left arm","wave-right":"Raise / wave right arm"};
+const liveMotion=new Map();
 function refreshSet(i=selected){
  selected=i;pick.replaceChildren(new Option('Sid','-1'),...items.map((it,j)=>new Option(it.name,j)))
  pick.value=i;let a=sel()
  for(let k of ['pr','pfx','pfront','psh','toplayer','cloneLayer','removeLayer'])q(k).disabled=!a
  q('ps').min=a?5:35;q('ps').max=a?190:140;q('ps').value=a?a.size:q('hsize').value
- const face=a?.rig&&rigs.get(a.rig)?.patches;
+ const asset=a?.rig&&rigs.get(a.rig),face=asset?.patches;
+ const actions=asset?.motion?.actions||[];
+ q('rigMotionControls').hidden=actions.length===0;
+ let action=q('rigAction').value;
+ q('rigAction').replaceChildren(...actions.map(k=>new Option(motionNames[k],k)));
+ q('rigAction').value=actions.includes(action)?action:'idle';
+ q('rigMirror').checked=!!a?.rigMirror;
+ q('rigActionInfo').textContent=(a?.rigCues?.length||0)+' cue(s) · Q/E wave · W walk · S idle';
  q('rigVoiceLabel').hidden=!face||!Object.keys(face).some(n=>!n.endsWith('blink'));
  q('rigBlinkLabel').hidden=!face||!Object.keys(face).some(n=>n.endsWith('blink'));
  q('rigVoice').checked=a?.rigVoice!==false;q('rigBlink').checked=a?.rigBlink!==false;
@@ -245,8 +254,34 @@ q('ps').oninput=e=>{if(sel())sel().size=+e.target.value;else q('hsize').value=e.
 for(let [k,key] of Object.entries({pr:'rot',pfx:'fx',pfront:'front',psh:'shadow'}))q(k).oninput=e=>{if(sel())sel()[key]=k==='pr'?+e.target.value:k==='pfx'?e.target.value:e.target.checked}
 q('rigVoice').onchange=()=>{if(sel()?.rig)sel().rigVoice=q('rigVoice').checked};
 q('rigBlink').onchange=()=>{if(sel()?.rig)sel().rigBlink=q('rigBlink').checked};
+function chooseAction(action,record){
+ const a=sel(),rig=a?.rig&&rigs.get(a.rig);
+ if(!rig?.motion?.actions.includes(action))return;
+ a.id??=uid();
+ if(record){
+  if(!readyDesk||playing)return note('Pause the film before setting an action cue');
+  const t=Math.max(0,+(clock-base(shot)).toFixed(3));
+  a.rigCues=[...(a.rigCues||[]).filter(c=>Math.abs(c.t-t)>.005),{t,action}].sort((a,b)=>a.t-b.t);
+  liveMotion.delete(a.id);rememberShot();refreshSet();
+  note(motionNames[action]+' at '+t+'s in '+cur().name);
+ }else{
+  if(playing)return note('Pause the film to preview an action');
+  liveMotion.set(a.id,{action,start:performance.now()});
+  note(motionNames[action]+' • preview only');
+ }
+}
+q('rigActionPreview').onclick=()=>chooseAction(q('rigAction').value,false);
+q('rigActionSet').onclick=()=>chooseAction(q('rigAction').value,true);
+q('rigActionClear').onclick=()=>{const a=sel();if(!a?.rig||playing)return;a.rigCues=[];liveMotion.delete(a.id);rememberShot();refreshSet();note('Character action cues cleared')};
+q('rigMirror').onchange=()=>{if(sel()?.rig&&!playing){sel().rigMirror=q('rigMirror').checked;rememberShot()}};
+window.addEventListener('keydown',e=>{
+ if(e.repeat||e.ctrlKey||e.altKey||e.metaKey||e.target?.closest('input,select,textarea,[contenteditable]')||panel.hidden||!sel()?.rig||!readyDesk)return;
+ const a=({q:'wave-left',e:'wave-right',w:'walk',s:'idle'})[e.key.toLowerCase()];
+ if(a&&rigs.get(sel().rig)?.motion?.actions.includes(a)){e.preventDefault();q('rigAction').value=a;chooseAction(a,false)}
+});
+
 q('toplayer').onclick=()=>{items.push(...items.splice(selected,1));refreshSet(items.length-1)}
-q('cloneLayer').onclick=()=>{items.push({...sel(),x:sel().x+65});refreshSet(items.length-1)}
+q('cloneLayer').onclick=()=>{items.push({...sel(),id:uid(),rigCues:structuredClone(sel().rigCues||[]),x:sel().x+65});refreshSet(items.length-1)}
 q('removeLayer').onclick=()=>{items.splice(selected,1);refreshSet(-1)}
 function prop(name,im,x,y,size,front=false,fx='Still',tile=-1){return {name,im,x,y,size,front,fx,tile,rot:0,shadow:true}}
 function boxOf(a){
@@ -261,11 +296,19 @@ function paintSet(front){
  if(a.fx==='Bounce')g.translate(0,-H*.045*Math.abs(s))
  if(a.fx==='Drift')g.translate(W*.18*s,H*.08*Math.cos(phase))
  g.rotate(a.rot*Math.PI/180+(a.fx==='Sway'?.075*s:0))
- g.drawImage(a.im,u,v,w,h,-W/2,-H/2,W,H);
  const rig=a.rig&&rigs.get(a.rig);
+ if(rig&&a.rigMirror)g.scale(-1,1);
+ let motionResult=false;
+ if(rig?.motion&&a.tile<0&&window.NeoMotion){
+  const preview=!playing&&liveMotion.get(a.id);
+  const cue=preview?{action:preview.action,time:(performance.now()-preview.start)/1000}:NeoMotion.cueAt(a.rigCues,Math.max(0,clock-base(shot)),rig.motion.actions);
+  g.save();g.translate(-W/2,-H/2);g.scale(W/w,H/h);
+  motionResult=NeoMotion.draw(g,rig,cue.action,cue.time);g.restore();
+ }
+ if(!motionResult)g.drawImage(a.im,u,v,w,h,-W/2,-H/2,W,H);
  if(rig&&a.tile<0){
   const overlay=name=>{const p=rig.patches[name];if(!p)return;const [x,y,pw,ph]=p.at;
-   g.drawImage(rig.face,...p.source,-W/2+x*W/w,-H/2+y*H/h,pw*W/w,ph*H/h)};
+   g.drawImage(rig.face,...p.source,-W/2+x*W/w,-H/2+(y+(motionResult?.bob||0))*H/h,pw*W/w,ph*H/h)};
   // Director's existing amplitude/spectral heuristic, not Adobe phoneme recognition.
   if(a.rigVoice!==false&&song.src&&!song.paused&&pose>=0)overlay(['ah','oh','w-oo','ee','l','m'][pose]);
   if(a.rigBlink!==false&&((phase/5+items.indexOf(a)*.73)%4.2)<.13){overlay('left blink');overlay('right blink')}
@@ -380,7 +423,7 @@ async function loadRig(path){
  if(rigs.has(path))return rigs.get(path);
  const m=path.match(/^Assets\/Rig_([a-f0-9]{32})\.json$/);if(!m)throw Error('Invalid Director character');
  const data=await getJSON(path),id=m[1];
- if(data.version!==1||data.id!==id||data.image!=='Assets/Rig_'+id+'.png'||data.atlas!=='Assets/RigFace_'+id+'.png'||typeof data.name!=='string')throw Error('Invalid character manifest');
+ if(![1,2].includes(data.version)||data.id!==id||data.image!=='Assets/Rig_'+id+'.png'||data.atlas!=='Assets/RigFace_'+id+'.png'||typeof data.name!=='string')throw Error('Invalid character manifest');
  const [im,face]=await Promise.all([imageAt(data.image),imageAt(data.atlas)]);
  if(data.width!==im.naturalWidth||data.height!==im.naturalHeight)throw Error('Character dimensions differ');
  const patches={};
@@ -389,7 +432,26 @@ async function loadRig(path){
   if(!valid(p.source,face.naturalWidth,face.naturalHeight)||!valid(p.at,im.naturalWidth,im.naturalHeight)||p.source[2]!==p.at[2]||p.source[3]!==p.at[3])throw Error('Invalid face patch');
   patches[name]=p;
  }
- const rig={...data,im,face,patches};rigs.set(path,rig);return rig;
+ let motion=null;
+ if(data.motion){
+  try{
+   const md=data.motion;
+   if(md.atlas!=='Assets/RigMotion_'+id+'.png'||!Array.isArray(md.parts)||md.parts.length>24||!Array.isArray(md.actions)||!md.actions.every(a=>Object.hasOwn(motionNames,a)))throw Error('Invalid motion manifest');
+   const sheet=await imageAt(md.atlas);
+   const parts=md.parts.map(p=>{
+    const [x,y,w,h]=p.source||[],[dx,dy]=p.at||[];
+    if(![x,y,w,h,dx,dy].every(Number.isInteger)||x<0||y<0||w<=0||h<=0||x+w>sheet.naturalWidth||y+h>sheet.naturalHeight||dx<0||dy<0||dx+w>im.naturalWidth||dy+h>im.naturalHeight)throw Error('Invalid motion sprite');
+    if(!['static','right arm','left arm','right leg','left leg'].includes(p.name))throw Error('Invalid limb');
+    for(const point of [p.pivot,p.joint,p.end])if(point!=null&&(!Array.isArray(point)||point.length!==2||!point.every(Number.isFinite)))throw Error('Invalid joint');
+    if(p.name!=='static'&&!p.pivot)throw Error('Missing pivot');
+    let sprite=null;
+    if(p.name.endsWith('leg')&&p.joint&&p.end){sprite=document.createElement('canvas');sprite.width=w;sprite.height=h;sprite.getContext('2d').drawImage(sheet,x,y,w,h,0,0,w,h)}
+    return {...p,sprite};
+   });
+   motion={...md,im:sheet,parts};
+  }catch(e){note('Motion disabled: '+e.message)}
+ }
+ const rig={...data,im,face,patches,motion};rigs.set(path,rig);return rig;
 }
 async function refreshRigLibrary(){
  files=await getJSON('library');
@@ -434,7 +496,7 @@ function capture(){return {name:q('sceneName').value,len:Math.min(3600,Math.max(
 function frame(){return {x:+q('hx').value,y:dySid,size:+q('hsize').value,z:+q('camzoom').value,px:+q('panX').value,py:+q('panY').value,layers:items.map(a=>{a.id??=uid();return {id:a.id,x:a.x,y:a.y,size:a.size,rot:a.rot}})}}
 function rememberShot(){if(!readyDesk)return;items.forEach(a=>a.id??=uid());film[shot]=capture()}
 function setActor(){let v=q('sidMode').value;if(pics.length<11&&v!=='Hidden'){q('sidMode').value=v='Hidden';note('Sid artwork not loaded; other characters are available in Assets')}if(v==='Sing'&&![0,1,7].includes(idx))idx=0;mode=v==='Walk'?'walk':v==='Guitar'?'guitar':'sing';if(mode==='guitar')idx=0;q('hwalktools').hidden=mode!=='walk';q('hsingtools').hidden=mode==='walk';q('hface').hidden=mode!=='sing'}
-function showShot(i){shot=i;let a=cur();scene=a.scene;items=a.items.map(v=>({...v}));idx=a.idx;mirror=a.mirror;q('hscene').value=a.bg;q('sceneName').value=a.name;q('lengthS').value=a.len;q('sidMode').value=a.sid;q('hmood').value=a.mood;q('hportrait').checked=a.close;setActor();applyFrame(a,a,0);refreshSet(-1);updateList()}
+function showShot(i){liveMotion.clear();shot=i;let a=cur();scene=a.scene;items=a.items.map(v=>({...v}));idx=a.idx;mirror=a.mirror;q('hscene').value=a.bg;q('sceneName').value=a.name;q('lengthS').value=a.len;q('sidMode').value=a.sid;q('hmood').value=a.mood;q('hportrait').checked=a.close;setActor();applyFrame(a,a,0);refreshSet(-1);updateList()}
 function applyFrame(a,b,u){let mix=(a,b,k)=>a[k]+(b[k]-a[k])*u
  for(let [key,id] of Object.entries({x:'hx',size:'hsize',z:'camzoom',px:'panX',py:'panY'}))q(id).value=mix(a,b,key)
  dySid=mix(a,b,'y')
@@ -447,7 +509,7 @@ function position(t){clock=Math.max(0,Math.min(endFilm(),t));let i=0;while(i<fil
  if(ks.length){let left=ks.filter(k=>k.t<=v).pop()||{...a,t:0},right=ks.find(k=>k.t>v)||left;let f=right===left?0:(v-left.t)/(right.t-left.t);applyFrame(left,right,f*f*(3-2*f))}
  phase=clock*5;displayTime()}
 function halt(){playing=false;song.pause();paused=true;q('filmPlay').textContent='▶ Preview';if(making){making=false;finish()}}
-function jump(t){halt();position(t);if(song.src&&song.readyState)song.currentTime=Math.min(clock,song.duration)}
+function jump(t){liveMotion.clear();halt();position(t);if(song.src&&song.readyState)song.currentTime=Math.min(clock,song.duration)}
 function tickFilm(){if(!playing)return;let t=song.src&&!song.ended?song.currentTime:(performance.now()-epoch)/1000;position(t);if(clock>=endFilm()||song.ended)halt()}
 async function startFilm(record){rememberShot();jump(record||clock>=endFilm()?0:clock);if(record){making=true;await q('hrecord').onclick();if(rec?.state!=='recording'){making=false;return}}
  else if(song.src){try{await ctx.resume();await song.play()}catch{return note('Check your soundtrack')}}
@@ -486,10 +548,10 @@ function buildLibrary(){let bar=q('actions');bar.replaceChildren()
  function add(name,im,t){items.push(prop(name,im,960,650,38,true,'Still',t));editSet(true);refreshSet(items.length-1)}
  if(pics[16])['Beaver','TV','Table','Letters'].forEach((n,i)=>tile(n,pics[16],()=>add(n,pics[16],i),i))
  for(let [path,im] of assets)if(/^Assets\/(Cast_|Custom_)/.test(path))tile(path.includes('Cast_')?path.slice(12,-27):'Add',im,()=>add(path.slice(7,-4),im,-1))
- for(const [path,rig] of rigs)tile(rig.name,rig.im,()=>{
+ for(const [path,rig] of rigs)tile(rig.name+(rig.motion?' · motion':''),rig.im,()=>{
   const actor=prop(rig.name,rig.im,960,620,64,true,'Still',-1);
-  actor.rig=path;actor.rigVoice=true;actor.rigBlink=true;items.push(actor);editSet(true);refreshSet(items.length-1);
-  note(rig.name+' added. '+(Object.keys(rig.patches).length?'Use Layers to adjust movement and available face controls.':'No populated face slots; resting artwork only.'));
+  actor.rig=path;actor.rigCues=[];actor.rigVoice=true;actor.rigBlink=true;items.push(actor);editSet(true);refreshSet(items.length-1);
+  note(rig.name+' added. '+(rig.motion?'Actions available in Layers. ':'')+(Object.keys(rig.patches).length?'Use Layers to adjust movement and available face controls.':'No populated face slots.'));
  });
  if(poseSheet)for(let j=3;j<=6;j++)q('sidMode').options[j].disabled=false; if(poseSheet)['Sit','Point','Wave','Tea'].forEach((n,i)=>tile(n,poseSheet,()=>{q('sidMode').value=n;setActor()},i))
 }

@@ -20,7 +20,7 @@ class DirectorPuppetTests(unittest.TestCase):
         mouth=Image.new('RGBA',(6,4),(200,20,40,255))
         empty=Image.new('RGBA',(6,4))
         slots={'ah':(layer,mouth),'ee':(layer,empty)}
-        with patch('face_slots._records',return_value=(b'psd',[layer],slots)), patch('fit_layers.neutral_canvas',return_value=rest) as neutral:
+        with patch('face_slots._records',return_value=(b'psd',[layer],slots)), patch('fit_layers.neutral_canvas',return_value=rest) as neutral, patch('director_puppets.motion_pack',return_value=None):
             raw,atlas,info=director_puppets.pack(b'test')
             self.assertEqual(neutral.call_args.args[1],[])
             self.assertEqual(Image.open(io.BytesIO(raw)).size,(30,40))
@@ -34,7 +34,7 @@ class DirectorPuppetTests(unittest.TestCase):
                 self.assertEqual(len(list(Path(d).iterdir())),3)
 
     def test_failed_publish_rolls_back(self):
-        with tempfile.TemporaryDirectory() as d, patch('director_puppets.pack',return_value=(b'a',b'b',{})):
+        with tempfile.TemporaryDirectory() as d, patch('director_puppets.pack',return_value=(b'a',b'b',{})), patch('director_puppets.motion_pack',return_value=None):
             real=os.link
             def fail_second(src,dst):
                 if 'RigFace' in str(dst):raise OSError('simulated failure')
@@ -60,4 +60,9 @@ class DirectorPuppetTests(unittest.TestCase):
             info=director_puppets.import_puppet(before,'Licensing Boss',d)
             self.assertEqual(info['patches'],{})
             self.assertFalse(info['native_motion'])
+            self.assertIn('walk',info['motion']['actions'])
+            self.assertIn('wave-left',info['motion']['actions'])
+            self.assertEqual(len(info['motion']['parts']),5)
+            with Image.open(Path(d)/Path(info['motion']['atlas']).name) as atlas:
+                self.assertGreater(atlas.height,100)
             self.assertEqual(path.read_bytes(),before)
