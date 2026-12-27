@@ -183,13 +183,17 @@ class Page(h.BaseHTTPRequestHandler):
    return self.send(f,{'.png':'image/png','.json':'application/json'}.get(f.suffix,'application/octet-stream'))
   self.send(director if path=='/director' else christmas if path=='/christmas' else page,'text/html; charset=utf-8')
  def do_POST(self):
-  if self.path=='/rig-walk-check':
+  if self.path in ('/rig-walk-check','/rig-add-eye-triggers','/rig-gentle-walk'):
    if self.headers.get('X-Neo')!='studio' or self.headers.get('Origin')!='http://'+self.headers.get('Host',''):return self.send_error(403)
    try:
     n=int(self.headers.get('Content-Length','0'))
     if not 0<n<=100000000:return self.send_error(413)
     data=self.rfile.read(n)
     if len(data)!=n:return self.send_error(400)
+    if self.path=='/rig-gentle-walk':
+     return self.send(walk_upgrade.apply_gentle_walk(data),'application/octet-stream')
+    if self.path=='/rig-add-eye-triggers':
+     return self.send(walk_upgrade.add_eye_triggers(data),'application/octet-stream')
     return self.send(json.dumps(native_walk.inspect(data)).encode())
    except (OSError,ValueError,zipfile.BadZipFile,struct.error) as e:return self.send(json.dumps({'error':str(e)}).encode(),status=400)
   if urlsplit(self.path).path in ('/rig-master-install','/rig-export-stored','/rig-preview','/psd-preview'):

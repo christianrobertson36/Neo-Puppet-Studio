@@ -24,11 +24,12 @@
 <p>Previews show artwork, not Adobe motion. Preserve Original Proportions keeps the source artwork intact and remaps the native attachment coordinates. Smooth seams adds a narrow hidden overlap at shoulders and waist. Test movement and lip-sync in Adobe; Standard remains available as a fallback.</p>
 </fieldset>
 <p id="status" role="status"></p>
-<fieldset id="nativeWalk"><legend>Native Walk rig check</legend>
+<fieldset id="nativeWalk"><legend>Existing Adobe puppet · check and add triggers</legend>
 <p>Check an Adobe-exported puppet for native Walk behaviour and directional body artwork. This does not modify the installed front rig.</p>
 <div class="row"><button id="checkInstalledWalk" class="secondary">Check installed master</button></div>
-<label>Test a new walk master (.puppet)<input id="walkMasterFile" type="file" accept=".puppet"></label>
-<button id="checkWalkFile" class="secondary">Check candidate</button>
+<label>Adobe-exported puppet (.puppet)<input id="walkMasterFile" type="file" accept=".puppet"></label>
+<div class="row"><button id="checkWalkFile" class="secondary">Check puppet</button><button id="addEyes">Add B/N eye triggers · keep rig</button><button id="gentleWalk" class="secondary">Gentle Walk preset · in place</button></div>
+<p>Downloads a new copy. Requires real artwork in both blink layers and no existing triggers. Eye triggers preserve all Walk settings. Gentle Walk uses the corrected three-quarter settings (shorter stride, zero movement speed and toe bend, feet unpinned); it changes Walk parameters only, not the artwork or rig geometry.</p>
 <pre id="walkReport" style="white-space:pre-wrap;overflow-wrap:anywhere" role="status">No check performed.</pre>
 <p>In Adobe, add Walk to the puppet, tag the hips or waist, knees and ankles or heels, assign the left and right profile/quarter views, then set Walk Start to arrow keys. Export a new puppet after testing. <a href="https://helpx.adobe.com/adobe-character-animator/desktop/behaviors/learn-more-about-behaviors/body-directly-controlled.html" target="_blank" rel="noopener">Adobe walk setup</a>.</p></fieldset>
 <fieldset><legend>Conversion diagnostics</legend><div class="row"><button id="copy" class="secondary">Copy log</button><button id="clear" class="secondary">Clear</button><span id="copyStatus" role="status"></span></div><label for="log">Source, master and fitted layer bounds, alpha and conversion results</label><textarea id="log" rows="13" readonly></textarea></fieldset>
@@ -55,11 +56,11 @@ el('art').onchange=()=>{resetPreview('raw');resetPreview('fitted');log.value='';
 el('fit').onchange=()=>resetPreview('fitted');
 el('raw').onclick=()=>operation(async()=>{show('raw',await (await send('/psd-preview',file())).blob());msg.textContent='Source preview ready.'});
 el('fitted').onclick=()=>operation(async()=>{show('fitted',await (await send('/rig-preview',file())).blob());msg.textContent='Fitted preview ready. Compare it with the source.'});
-el('go').onclick=()=>operation(async()=>{const f=file(),r=await send('/rig-export-stored',f);const url=URL.createObjectURL(await r.blob());const a=document.createElement('a');a.href=url;a.download=f.name.replace(/\.psd$/i,'')+(el('enableWalk').checked?'-jet-style-walk.puppet':el('fit').value==='preserve-seams'?'-seamless.puppet':el('fit').value==='preserve'?'-retargeted.puppet':'-rigged.puppet');a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);msg.textContent=el('enableWalk').checked?'Experimental Jet-style export. Test arrow keys, B (closed eyes), N (open eyes) in Adobe.':'Exported. Import as a new puppet in Adobe to test movement.'});
+el('go').onclick=()=>operation(async()=>{const f=file(),r=await send('/rig-export-stored',f);const url=URL.createObjectURL(await r.blob());const a=document.createElement('a');a.href=url;a.download=f.name.replace(/\.psd$/i,'')+(el('enableWalk').checked?'-jet-style-walk.puppet':el('fit').value==='preserve-seams'?'-seamless.puppet':el('fit').value==='preserve'?'-retargeted.puppet':'-rigged.puppet');a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);msg.textContent=el('enableWalk').checked?'Experimental Jet-style export. Test arrow keys in Adobe; B/N eye triggers only if confirmed in the conversion log.':'Exported. Import as a new puppet in Adobe to test movement.'});
 el('clear').onclick=()=>{log.value='';el('copyStatus').textContent=''};
 el('copy').onclick=async()=>{try{if(navigator.clipboard&&window.isSecureContext)await navigator.clipboard.writeText(log.value);else{log.focus();log.select();if(!document.execCommand('copy'))throw Error('Copy unavailable')}el('copyStatus').textContent='Copied'}catch{log.focus();log.select();el('copyStatus').textContent='Press Ctrl+C to copy selected log.'}};
 async function checkWalk(file){
- const report=el('walkReport');el('checkInstalledWalk').disabled=el('checkWalkFile').disabled=true;report.textContent='Inspecting native objects…';
+ const report=el('walkReport');el('checkInstalledWalk').disabled=el('checkWalkFile').disabled=el('addEyes').disabled=el('gentleWalk').disabled=true;report.textContent='Inspecting native objects…';
  try{
   const response=await fetch(file?'/rig-walk-check':'/rig-walk-status',file?{method:'POST',headers:{'X-Neo':'studio','Content-Type':'application/octet-stream'},body:file}:undefined);
   const data=await response.json();if(!response.ok||data.error)throw Error(data.error||'Check failed');
@@ -69,16 +70,35 @@ async function checkWalk(file){
    'Walk owner/settings: '+JSON.stringify(data.walk_owners||[]),
    'Walk handle tags: '+(data.walk_tags.join(', ')||'None'),
    'Walk handle owners: '+(data.walk_anatomy||[]).map(a=>a.path.split(' Parts/').pop()+': '+a.tags.join(', ')).join(' | '),
+   'Face artwork: '+Object.entries(data.face_artwork||{}).map(([k,v])=>k+': '+v).join(', '),
+   'Body binding order and attachments: '+(data.body_bindings||[]).map(g=>g.bindings.map(b=>b.layer+' → '+(b.attach_binding||'')+'/'+b.attach_handle+' (warp '+b.warp_with_parent+')').join(' | ')).join(' ; '),
    'Native trigger groups: '+((data.trigger_groups||[]).map(g=>g.name+' — '+g.triggers.map(t=>t.key+': '+t.name+' ('+t.targets.length+' targets)').join(', ')).join(' | ')||'None'),
    'Unresolved trigger references: '+((data.unresolved_trigger_references||[]).join(', ')||'None detected'),
    'Additional leg tags to review: '+(data.missing_leg_tags.join(', ')||'None detected'),
    'Body view groups with both legs: '+(data.view_groups.filter(v=>v.has_both_leg_layers).map(v=>v.name).join(', ')||'None'),
    data.note
   ].join('\n');append(report.textContent);
- }catch(e){report.textContent=e.message}finally{el('checkInstalledWalk').disabled=el('checkWalkFile').disabled=false}
+ }catch(e){report.textContent=e.message}finally{el('checkInstalledWalk').disabled=el('checkWalkFile').disabled=el('addEyes').disabled=el('gentleWalk').disabled=false}
 }
 el('checkInstalledWalk').onclick=()=>checkWalk(null);
 el('checkWalkFile').onclick=()=>{const file=el('walkMasterFile').files[0];if(file)checkWalk(file);else el('walkReport').textContent='Select a candidate .puppet first.'};
+async function modifyExisting(gentle){
+ const file=el('walkMasterFile').files[0],report=el('walkReport');
+ if(!file){report.textContent='Select an Adobe-exported .puppet first.';return}
+ el('checkInstalledWalk').disabled=el('checkWalkFile').disabled=el('addEyes').disabled=el('gentleWalk').disabled=true;
+ report.textContent=gentle?'Applying gentle Walk settings…':'Checking blink artwork and preserving native rig…';
+ try{
+  const response=await fetch(gentle?'/rig-gentle-walk':'/rig-add-eye-triggers',{method:'POST',headers:{'X-Neo':'studio','Content-Type':'application/octet-stream'},body:file});
+  if(!response.ok){const data=await response.json().catch(()=>({}));throw Error(data.error||'Could not update puppet')}
+  const url=URL.createObjectURL(await response.blob()),a=document.createElement('a');
+  a.href=url;a.download=file.name.replace(/\.puppet$/i,'')+(gentle?'-gentle-walk.puppet':'-eye-triggers.puppet');a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
+  report.textContent=gentle?'New copy downloaded. Gentle Walk settings applied; test in Adobe. Artwork, joints, attachments and layer order preserved.':'New copy downloaded. B = closed eyes, N = open eyes. Test both in Adobe. Existing rig and PSD preserved.';
+ }catch(e){report.textContent=e.message}
+ finally{append(report.textContent);el('checkInstalledWalk').disabled=el('checkWalkFile').disabled=el('addEyes').disabled=el('gentleWalk').disabled=false}
+}
+el('addEyes').onclick=()=>modifyExisting(false);
+el('gentleWalk').onclick=()=>modifyExisting(true);
+
 const savedSelect=el('savedCharacter'),savedGrid=el('savedViewGrid'),savedStatus=el('savedViewStatus');
 let savedCharacters=[];
 function renderSavedViews(){

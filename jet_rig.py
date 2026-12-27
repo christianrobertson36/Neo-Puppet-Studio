@@ -139,7 +139,7 @@ def blink_collection(root):
 	},'''
     return root.replace(EMPTY_COLLECTION,group,1)
 
-def blink_binding(text,side):
+def blink_binding(text,side,add_eye_tag=True):
     def update(m):
         chunk=m[0]
         if not re.search(r'_ppath = PPath\{\s*p = "[^"]+/'+side+r' Blink"',chunk):return chunk
@@ -150,7 +150,7 @@ def blink_binding(text,side):
     if updated==text:raise ValueError('Missing '+side+' Blink binding')
     # The master right eye lacks the eye origin tag; add it without changing
     # its coordinates or existing blink binding.
-    if 'Adobe.Face.'+side+'Eye"' not in updated:
+    if add_eye_tag and 'Adobe.Face.'+side+'Eye"' not in updated:
         a=updated.index('\n\t_origin = ');b=updated.index('\n\t_originalTracking = ',a)
         part=updated[a:b].replace('\t\t_tTags = {\n','\t\t_tTags = {\n\t\t\t["Adobe.Face.'+side+'Eye"] = false,\n',1)
         updated=updated[:a]+part+updated[b:]
@@ -188,10 +188,16 @@ def author(old,owner,records,boxes,walk_template,empty_behaviors,report):
     updated[torso[0]]=old[torso[0]].replace('\t\t\t["Adobe.Walk.Waist"] = false,\n','',1)
     roots=[p for p,t in old.items() if '_isRootInPuppetFile = true' in t]
     if len(roots)!=1:raise ValueError('Expected a unique native root')
-    updated[roots[0]]=blink_collection(old[roots[0]])
-    for side in ('Left','Right'):
-        path=owner+' Parts/Head Parts/'+side+' Eye'
-        if path not in old:raise ValueError('Missing native eye')
-        updated[path]=blink_binding(old[path],side)
-    report('[Jet rig] Body-owned shoulders, hips, waist and neck; B closes eyes, N opens eyes')
+    import fit_layers
+    if all(side+' blink' in records and fit_layers.rgba(records[side+' blink']).getchannel('A').getbbox()
+           for side in ('left','right')):
+        updated[roots[0]]=blink_collection(old[roots[0]])
+        for side in ('Left','Right'):
+            path=owner+' Parts/Head Parts/'+side+' Eye'
+            if path not in old:raise ValueError('Missing native eye')
+            updated[path]=blink_binding(old[path],side)
+        report('[Jet rig] B closes eyes, N opens eyes')
+    else:
+        report('[Jet rig] Eye triggers skipped: both blink layers need visible artwork')
+    report('[Jet rig] Body-owned shoulders, hips, waist and neck')
     return updated

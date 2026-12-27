@@ -51,3 +51,32 @@ does not have Native Walk. It is not a verified body-walking master.
 The experimental front-walk export remains separate from normal export.
 Its archive validation is not an Adobe motion test. The reference audit is
 read-only and does not modify artwork or the installed master.
+
+## Adobe-corrected three-quarter reference (27 December 2026)
+
+The user-adjusted Licensing Boss walk test has identical embedded PSD bytes
+to the original test. Its native Walk settings were changed to armSwing 39,
+hipSway 34, movementSpeed 0, pinFeet false, shoulderSway 0, start 1,
+strength 74, strideLength 49 and toeBend 0. This is an in-place, shorter
+stride reference, not a universal preset or a verified front-view setting.
+
+Native Body binding order changed to Body, Left Leg, Right Leg, Left Arm,
+Torso, Right Arm. Both legs now attach to B1/origin instead of the automatic
+attachment. Left Arm uses Neo LeftHip as its attachment in this particular
+saved file; do not copy this character-specific attachment into unrelated
+rigs. The archive has no native trigger groups. Neutral mouth artwork exists,
+but both blink layers and every alternate viseme are transparent.
+Do not add triggers to those empty layers. A different view needs its own
+opaque artwork and independently reviewed geometry.
+
+The existing-puppet eye-trigger action operates on an uploaded copy without
+retargeting artwork, mesh, Walk settings or other native bindings. It adds
+only a root B/N eye swap set and two existing blink-layer trigger references.
+It rejects absent or empty blink artwork, pre-existing triggers and
+unsupported hierarchies. Adobe keyboard playback remains a manual test.
+
+The optional Gentle Walk (in place) action applies only these nine parameter
+values to a single existing native Walk behavior, verifies the active
+native objects, and preserves all other archive bytes. It does not repair
+hips, feet, layer order, or generate directional artwork. Use the corrected
+puppet for its authored attachments; the preset alone is not a replacement.

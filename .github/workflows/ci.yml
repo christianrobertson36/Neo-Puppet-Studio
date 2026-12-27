@@ -10,9 +10,11 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build and start isolated studio
         run: docker compose up -d --build --wait
+      - name: Run unit tests in isolated studio image
+        run: docker compose run --rm --no-deps -v "$PWD/tests:/app/tests:ro" studio python -m unittest discover -s tests -v
       - name: Check HTTP routes
         run: |
-          for route in / /director /christmas /characters /library /available-cast /recordings /recordings-list; do
+          for route in / /director /christmas /characters /library /available-cast /recordings /recordings-list /builder /rig-export /rig-master-status /rig-walk-status /character-views; do
             curl --fail --silent --show-error "http://127.0.0.1:31048$route" -o /dev/null
           done
       - name: Show logs
@@ -21,3 +23,4 @@ jobs:
       - name: Clean up test containers
         if: always()
         run: docker compose down -v
+

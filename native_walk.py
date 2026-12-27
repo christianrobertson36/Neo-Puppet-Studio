@@ -4,6 +4,7 @@ import re
 import zipfile
 import rig_geometry
 import puppet_export
+import fit_layers
 
 def active_puppets(rope):
     objects={}
@@ -75,6 +76,47 @@ def authored_structure(puppets):
     return {"walk_anatomy":anatomy,"trigger_groups":groups,
             "unresolved_trigger_references":sorted(set(targets)-known)}
 
+FACE_LAYERS = ('left blink','right blink','neutral','ah','d','ee','f','l','m','oh','r','s','uh','w-oo')
+
+def face_artwork(artwork):
+    """Distinguish named placeholders from nonempty raw Neo artwork."""
+    result = dict.fromkeys(FACE_LAYERS, 'missing')
+    try:
+        records = fit_layers.parse(artwork)[3]
+    except (ValueError, OSError):
+        return dict.fromkeys(FACE_LAYERS, 'unverified')
+    for name in FACE_LAYERS:
+        matches = [r for r in records if fit_layers.layer_key(r['name']) == name
+                   and r['bounds'][2] > r['bounds'][0] and r['bounds'][3] > r['bounds'][1]]
+        if len(matches) > 1:
+            result[name] = 'ambiguous'
+        elif matches:
+            try:
+                result[name] = 'present' if fit_layers.rgba(matches[0]).getchannel('A').getbbox() else 'empty'
+            except (ValueError, OSError):
+                result[name] = 'unverified'
+    return result
+
+def body_bindings(puppets):
+    """Binding order and attachment are native, not PSD stacking guesses."""
+    groups = []
+    for path, body in puppets:
+        if not path.endswith('/Body'):
+            continue
+        bindings = []
+        for m in re.finditer(r'(?ms)^\t{4}v = (?:SkinBinding|PuppetBinding)\{\n.*?^\t{4}\},', body):
+            target = re.search(r'_ppath = PPath\{\s*p = "([^"]+)"', m[0])
+            attachments = re.findall(r'_tagAttachTo = LocationTag\{\s*bindingId_ = ([^,]+),\s*name_ = "([^"]+)"', m[0])
+            attachment = attachments[-1] if attachments else None
+            warps = re.findall(r'_warpWithParent = (true|false)', m[0])
+            if target:
+                bindings.append(dict(layer=target[1].rsplit('/',1)[-1],
+                    attach_binding=attachment[0].strip('"') if attachment else None,
+                    attach_handle=attachment[1] if attachment else None,
+                    warp_with_parent=warps[-1]=='true' if warps else None))
+        groups.append(dict(path=path, bindings=bindings))
+    return groups
+
 def inspect(template):
     artwork=puppet_export.master_artwork(template)
     with zipfile.ZipFile(io.BytesIO(template)) as z:
@@ -109,10 +151,10 @@ def inspect(template):
     walk_owners=[]
     for path,body in puppets:
         for match in re.finditer(r'_behaviorPPath = PPath\{\s*p = "/\$Behaviors/Adobe\.Walk\d*\.js",\s*\},\s*_sparseParams = \{(.*?)\n\s*\},\s*_uiName',body,re.S):
-            params=dict(re.findall(r'(\w+) = \{\s*value = ([-\d.]+),',match[1]))
+            params=dict(re.findall(r'(\w+) = \{\s*value = ([-\d.]+|true|false),',match[1]))
             walk_owners.append({"path":path,"parameters":params})
     profile_names={a["name"].lower() for a in angle_groups if a["has_both_leg_layers"]}
     two_profiles=bool(profile_names & {"left profile","left quarter"}) and bool(profile_names & {"right profile","right quarter"})
-    return {**authored_structure(puppets),"walk_behavior":walk,"behaviors":behaviors,"walk_tags":tags,"missing_leg_tags":missing,"view_groups":angle_groups,
+    return {**authored_structure(puppets),"face_artwork":face_artwork(artwork),"body_bindings":body_bindings(puppets),"walk_behavior":walk,"behaviors":behaviors,"walk_tags":tags,"missing_leg_tags":missing,"view_groups":angle_groups,
             "two_body_views_detected":two_profiles,"candidate":walk and not missing and two_profiles,
             "walk_owners":walk_owners,"note":"Structural inspection only. "+("Native Walk detected without two directional body groups; single-view walking is possible. " if walk and not two_profiles else "")+"Confirm handles, keyboard Start and movement in Adobe. "+str(walk_owners)}

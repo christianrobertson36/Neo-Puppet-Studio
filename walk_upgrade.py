@@ -3,6 +3,7 @@
 Uses the existing left-leg rig as a geometric reference for the unrigged
 right leg; no reference-puppet artwork or identifiers are imported.
 """
+import copy
 import gzip
 import io
 import re
@@ -180,11 +181,106 @@ def upgrade(template, report=lambda *args:None, jet_style=False):
         out=io.BytesIO()
         with zipfile.ZipFile(out,'w') as dest:
             dest.comment=source.comment
-            for info in source.infolist():dest.writestr(info,replaces.get(info.filename,source.read(info)))
+            for info in source.infolist():dest.writestr(copy.copy(info),replaces.get(info.filename,source.read(info)))
     result=out.getvalue()
     if puppet_export.master_artwork(result)!=artwork:raise ValueError('Artwork verification failed')
     report('[walk] Native Walk added to character group; front view only; arrow-key start configured')
-    if jet_style:report('[walk] Both legs independently estimated from artwork; native eye swap set included')
+    if jet_style:report('[walk] Both legs independently estimated from artwork; see eye-trigger result above')
     else:report('[walk] Both leg rigs present; right leg mirrored from left, toe locations estimated from shoe alpha')
     report('[walk] Artwork unchanged; native motion requires Adobe testing')
     return result
+
+def add_eye_triggers(template):
+    """Add only B/N blink bindings to a supported existing native puppet.
+    Never retarget, refit, modify behavior parameters or overwrite the input.
+    """
+    import jet_rig
+    artwork = puppet_export.master_artwork(template)
+    status = native_walk.face_artwork(artwork)
+    missing = [k+' ('+status[k]+')' for k in ('left blink','right blink') if status[k]!='present']
+    if missing:
+        raise ValueError('Cannot add blink triggers: '+', '.join(missing)+'. Supply real closed-eye artwork first.')
+    with zipfile.ZipFile(io.BytesIO(template)) as source:
+        if source.testzip():raise ValueError('Damaged puppet')
+        ropes=[n for n in source.namelist() if n.endswith('/projectdata.rope')]
+        if len(ropes)!=1:raise ValueError('Expected one native object log')
+        rope=source.read(ropes[0])
+        old=dict(native_walk.active_puppets(rope))
+        roots=[p for p,t in old.items() if '_isRootInPuppetFile = true' in t]
+        if len(roots)!=1:raise ValueError('Expected one native root')
+        structure=native_walk.authored_structure(old.items())
+        if structure['trigger_groups'] or structure['unresolved_trigger_references']:
+            raise ValueError('Existing triggers detected; no changes made')
+        if not any('p = "/$Behaviors/Adobe.Triggers.js"' in t for t in old.values()):
+            raise ValueError('Native Triggers behavior missing; add it in Adobe first')
+        updated={roots[0]:jet_rig.blink_collection(old[roots[0]])}
+        for side in ('Left','Right'):
+            matches=[p for p in old if p.endswith('/Head Parts/'+side+' Eye')]
+            if len(matches)!=1:raise ValueError('Expected one native '+side+' Eye')
+            path=matches[0]
+            updated[path]=jet_rig.blink_binding(old[path], side, add_eye_tag=False)
+        changes={rg.object_id(3,old[p].encode()):t.encode() for p,t in updated.items()}
+        new_rope,mapping=rewrite(rope,changes)
+        active=dict(native_walk.active_puppets(new_rope))
+        if active!={**old,**updated}:raise ValueError('Native object verification failed')
+        refs=native_walk.authored_structure(active.items())
+        triggers={t['key']:t for g in refs['trigger_groups'] for t in g['triggers']}
+        if set(triggers)!={'B','N'} or len(triggers['B']['targets'])!=2 or refs['unresolved_trigger_references']:
+            raise ValueError('Native trigger verification failed')
+        return preserved_archive(source, ropes[0], new_rope, mapping)
+
+def preserved_archive(source, rope_name, new_rope, mapping):
+    """Replace only the native log and affected loose refs; verify all other bytes."""
+    replaces={rope_name:new_rope}
+    for info in source.infolist():
+        if '/refs/' in info.filename and info.file_size==41:
+            try:sha=bytes.fromhex(source.read(info).strip().decode('ascii'))
+            except (UnicodeError,ValueError):continue
+            if sha in mapping:replaces[info.filename]=mapping[sha].hex().encode()+b'\n'
+    out=io.BytesIO()
+    with zipfile.ZipFile(out,'w') as dest:
+        dest.comment=source.comment
+        for info in source.infolist():
+            dest.writestr(copy.copy(info),replaces.get(info.filename,source.read(info)))
+    result=out.getvalue()
+    with zipfile.ZipFile(io.BytesIO(result)) as dest:
+        if dest.testzip() or any(source.read(n)!=dest.read(n) for n in source.namelist() if n not in replaces):
+            raise ValueError('Archive preservation check failed')
+    return result
+
+# User-adjusted three-quarter reference; explicitly in-place, not a directional rig.
+GENTLE_WALK = dict(armSwing='39', hipSway='34', movementSpeed='0', pinFeet='false',
+                  shoulderSway='0', start='1', strength='74', strideLength='49', toeBend='0')
+WALK_PARAMS_RE = re.compile(r'(_behaviorPPath = PPath\{\s*p = "/\$Behaviors/Adobe\.Walk\d*\.js",\s*\},\s*_sparseParams = \{\n)(.*?)(^\t{5}\},\n)', re.M|re.S)
+
+def gentle_walk_params(text):
+    matches=list(WALK_PARAMS_RE.finditer(text))
+    if len(matches)!=1:raise ValueError('Expected one supported native Walk parameter block')
+    m=matches[0]
+    params=m[2]
+    for key,value in GENTLE_WALK.items():
+        pattern=re.compile(r'(^\t{6}'+re.escape(key)+r' = \{\n\t{7}value = )([-\d.]+|true|false)(,\n\t{6}\},\n)',re.M)
+        if re.search(r'^\t{6}'+re.escape(key)+r' = ',params,re.M):
+            params,n=pattern.subn(lambda m:m[1]+value+m[3],params)
+            if n!=1:raise ValueError('Unsupported native Walk parameter: '+key)
+        else:
+            params+='\t'*6+key+' = {\n'+'\t'*7+'value = '+value+',\n'+'\t'*6+'},\n'
+    return text[:m.start(2)]+params+text[m.end(2):]
+
+def apply_gentle_walk(template):
+    """Retune an existing Walk behavior, preserving all other native objects."""
+    puppet_export.master_artwork(template)  # validate archive bounds and PSD
+    with zipfile.ZipFile(io.BytesIO(template)) as source:
+        if source.testzip():raise ValueError('Damaged puppet')
+        ropes=[n for n in source.namelist() if n.endswith('/projectdata.rope')]
+        if len(ropes)!=1:raise ValueError('Expected one native object log')
+        rope=source.read(ropes[0])
+        old=dict(native_walk.active_puppets(rope))
+        owners=[p for p,t in old.items() if re.search(r'p = "/\$Behaviors/Adobe\.Walk\d*\.js"',t)]
+        if len(owners)!=1:raise ValueError('Expected exactly one existing Walk behavior')
+        owner=owners[0]
+        updated=gentle_walk_params(old[owner])
+        if updated==old[owner]:return template
+        new_rope,mapping=rewrite(rope,{rg.object_id(3,old[owner].encode()):updated.encode()})
+        if dict(native_walk.active_puppets(new_rope))!={**old,owner:updated}:raise ValueError('Native object verification failed')
+        return preserved_archive(source,ropes[0],new_rope,mapping)
