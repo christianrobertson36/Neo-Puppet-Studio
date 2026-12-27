@@ -43,15 +43,16 @@
 <style>#hd #desk{background:#10161e;gap:5px;padding:6px 10px}#desk input,#desk select{color:white;background:#26313e;border:1px solid #455565;padding:5px;border-radius:5px;max-width:150px}#hd #desk button,#hd #desk label{padding:6px 9px}#hd #desk .go{background:#c1fa89;color:#14191f}#hd #desk #clockline{flex:1;max-width:none;min-width:180px;accent-color:#c1fa89}#hd #desk #trackrow{display:flex;align-items:center;gap:6px;width:100%;flex-wrap:wrap}#hd #desk #notice{color:#c1fa89;font-size:12px}#hd #desk #actions{display:flex;gap:5px;flex-wrap:wrap}#hd #desk #actions button{background-size:contain;background-repeat:no-repeat;padding-left:42px;height:38px}#hd #desk #actions button:hover{outline:1px solid #c1fa89}</style>
 <nav id=desk hidden>
 <input aria-label="Project name" id=projectName value="My video"><button id=saveProject class=go>Save project</button><select id=projects aria-label="Saved projects"></select><button id=openProject>Open</button>
-<label>＋ Pose sheet<input type=file hidden id=posesFile accept="image/png"></label><a href="/" target="_blank">Prepare Character</a><a href="/characters" target="_blank">Prepared files</a><button id=libraryButton>Asset library</button><button id=exportFilm>Export 1080p</button><span id=notice>Connecting to TrueNAS…</span>
+<label>＋ Pose sheet<input type=file hidden id=posesFile accept="image/png"></label><a href="/" target="_blank">Prepare Character</a><a href="/characters" target="_blank">Prepared files</a><button id=libraryButton>Asset library</button><button id=exportFilm>Export 1080p</button><button id=checkFilm>Check project</button><span id=notice>Connecting to TrueNAS…</span>
 <div id=actions hidden></div><details id=rigViewBuilder><summary>Build character view set</summary><div><input id=rigViewName aria-label="Character name" placeholder="Character name" maxlength=80><div id=rigViewRows></div><button id=rigViewSave>Save view set</button> <a href="/rig-export" target="_blank" rel="noopener">Prepare more views</a><small id=rigViewStatus></small></div></details><label id=rigImportLabel>＋ Adobe puppet<input id=rigImport hidden type=file accept=".puppet"></label><button id=rigRefresh>Refresh character library</button>
-<div id=trackrow><select id=scenes aria-label="Scenes"></select><input id=sceneName aria-label="Scene name" value="Christmas room"><label>Seconds <input style="width:58px" type=number min=.1 step=.1 value=8 id=lengthS></label>
+<section id=filmTimelinePanel><div id=filmSceneStrip aria-label="Film scenes" style="display:flex;gap:3px;min-height:30px"></div><div style="position:relative;height:8px;background:#111923;border-radius:4px;margin:5px 0"><div id=filmPlayhead style="position:absolute;left:0;width:3px;height:8px;background:#c1fa89"></div></div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><select id=timelineActor aria-label="Timeline character"></select><span id=timelineSceneTime></span><button id=fitAudioLength>Fit final scene to audio</button></div><div id=filmCueRows style="display:grid;gap:5px;margin-top:6px"></div></section>
+<dialog id=filmCheckDialog style="background:#202532;color:white;border:1px solid #626a80;border-radius:12px;width:min(720px,92vw);max-height:85vh"><h2 style="margin:0 0 8px">Video project check</h2><p id=filmCheckSummary></p><textarea id=filmCheckReport readonly rows=10 style="width:100%;background:#151923;color:white"></textarea><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button id=filmCheckCopy>Copy report</button><button id=filmCheckClose>Close</button><button id=filmCheckProceed>Export video</button></div><p id=filmCheckNote role=status></p></dialog><div id=trackrow><select id=scenes aria-label="Scenes"></select><input id=sceneName aria-label="Scene name" value="Christmas room"><label>Seconds <input style="width:58px" type=number min=.1 step=.1 value=8 id=lengthS></label>
 <button id=newScene>＋ Scene</button><button id=duplicate>Duplicate</button><button id=earlier>←</button><button id=later>→</button><button id=dropScene>Delete scene</button>
 <select aria-label="Sid pose" id=sidMode><option>Sing</option><option>Guitar</option><option>Walk</option><option>Sit</option><option>Point</option><option>Wave</option><option>Tea</option><option>Hidden</option><option>Stand 0°</option><option>Stand 45°</option><option>Stand 90°</option><option>Stand 135°</option><option>Stand 180°</option><option>Stand 225°</option><option>Stand 270°</option><option>Stand 315°</option></select>
 <button id=filmPlay class=go>▶ Preview</button><button id=rewind>↤ Start</button><input type=range id=clockline min=0 max=8 step=.01 value=0 aria-label="Film position"><output id=timeFilm>0.00 s</output>
 <button id=putKey>◆ Set key</button><select aria-label="Keyframes" id=keys></select><button id=dropKey>Remove key</button><label>Pan X <input id=panX type=range min=-480 max=480 value=0></label><label>Y <input id=panY type=range min=-270 max=270 value=0></label></div></nav>
 <nav id=hbar hidden><button class=sel id=ttoggle>Timeline</button><button id=hguitar class=sel>Guitar</button><button id=hwalk class=sel>Walk</button><button id=hsing class=sel>Sing</button><button id=hspin>▶ Turn</button><div id=hviews style="display:flex;flex-wrap:wrap;gap:3px"></div><button id=hzoom>Detail</button><button id=hbg>Backdrop</button><a id=hsave hidden>↓ PNG</a></nav></div>
-<script src="/director-motion.js"></script><script src="/director-views.js"></script><script src="/director-poses.js"></script><script type="application/json" id="sidAngles">null</script>
+<script src="/director-motion.js"></script><script src="/director-views.js"></script><script src="/director-poses.js"></script><script src="/director-timeline.js"></script><script type="application/json" id="sidAngles">null</script>
 <script>
 (()=>{
 let q=id=>document.getElementById(id),p=q('hd'),main=q('hdmain'),pics=[],idx=0,start=null,timer,detail=false,bg=0,btns=[],db
@@ -455,14 +456,18 @@ q('hguitar').onclick=()=>{if(pics.length<14)return msg('Load Sid-Scenes.html to 
 q('hpic').onchange=async e=>{let f=e.target.files[0];if(!f)return;let im=new Image();im.src=await readSet(f);try{await im.decode();scene=im;q('hscene').value='Custom'}catch{msg('Choose a PNG or JPEG background')}}
 q('hscene').onchange=()=>{if(q('hscene').value==='Custom'&&!scene)q('hpic').click()}
 function finish(){if(rec&&rec.state==='recording')rec.stop()}
-song.addEventListener('ended',finish)
+song.addEventListener('ended',()=>{if(!making)finish()})
+function encoderFor(has){
+ if(!window.MediaRecorder||!screen.captureStream||typeof MediaRecorder.isTypeSupported!=='function')return null;
+ return [has?'video/mp4;codecs=avc1.420028,mp4a.40.2':'video/mp4;codecs=avc1.420028','video/mp4','video/webm;codecs=vp8,opus','video/webm'].find(m=>MediaRecorder.isTypeSupported(m))||null;
+}
 q('hrecord').onclick=async()=>{
 if(rec?.state==='recording'){finish();return}
 if(!window.MediaRecorder||!screen.captureStream)return msg('Recording unavailable in this browser')
 let stream=screen.captureStream(24),chunks=[],has=!!song.src
 try{
 if(timeline){transport(false);seekTo(0)}if(has){await ctx.resume();song.pause();song.currentTime=0;if(!mix){mix=ctx.createMediaStreamDestination();an.connect(mix)}stream.addTrack(mix.stream.getAudioTracks()[0].clone())}
-let mime=[has?'video/mp4;codecs=avc1.420028,mp4a.40.2':'video/mp4;codecs=avc1.420028','video/mp4','video/webm;codecs=vp8,opus','video/webm'].find(m=>MediaRecorder.isTypeSupported(m));if(!mime)throw Error('No supported video encoder')
+let mime=encoderFor(has);if(!mime)throw Error('No supported video encoder')
 let r=rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:9500000,audioBitsPerSecond:192000})
 r.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)}
 r.onerror=e=>msg(e.error.message)
@@ -684,33 +689,106 @@ async function startDesk(local){
 }
 function capture(){return {name:q('sceneName').value,len:Math.min(3600,Math.max(.1,+q('lengthS').value||8)),bg:q('hscene').value,scene,items:items.map(a=>a.rig?({...a,rigPoses:snapshotPoses(a)}):({...a})),sid:q('sidMode').value,idx,mirror,close:q('hportrait').checked,mood:q('hmood').value,keys:cur()?.keys||[],...frame()}}
 function frame(){return {x:+q('hx').value,y:dySid,size:+q('hsize').value,z:+q('camzoom').value,px:+q('panX').value,py:+q('panY').value,layers:items.map(a=>{a.id??=uid();return {id:a.id,x:a.x,y:a.y,size:a.size,rot:a.rot}})}}
-function rememberShot(){if(!readyDesk)return;items.forEach(a=>a.id??=uid());film[shot]=capture()}
+function rememberShot(forceBase=false){if(!readyDesk)return;items.forEach(a=>a.id??=uid());film[shot]=NeoTimeline.preserveBase(cur(),capture(),Math.max(0,clock-base(shot)),forceBase);refreshTimeline()}
 function setActor(){let v=q('sidMode').value;if(pics.length<11&&v!=='Hidden'){q('sidMode').value=v='Hidden';note('Sid artwork not loaded; other characters are available in Assets')}if(v==='Sing'&&![0,1,7].includes(idx))idx=0;mode=v==='Walk'?'walk':v==='Guitar'?'guitar':'sing';if(mode==='guitar')idx=0;q('hwalktools').hidden=mode!=='walk';q('hsingtools').hidden=mode==='walk';q('hface').hidden=mode!=='sing'}
 function showShot(i){liveMotion.clear();liveViews.clear();shot=i;let a=cur();scene=a.scene;items=a.items.map(v=>({...v}));idx=a.idx;mirror=a.mirror;q('hscene').value=a.bg;q('sceneName').value=a.name;q('lengthS').value=a.len;q('sidMode').value=a.sid;q('hmood').value=a.mood;q('hportrait').checked=a.close;setActor();applyFrame(a,a,0);refreshSet(-1);updateList()}
 function applyFrame(a,b,u){let mix=(a,b,k)=>a[k]+(b[k]-a[k])*u
  for(let [key,id] of Object.entries({x:'hx',size:'hsize',z:'camzoom',px:'panX',py:'panY'}))q(id).value=mix(a,b,key)
  dySid=mix(a,b,'y')
  for(let it of items){let j=a.layers.find(v=>v.id===it.id),k=b.layers.find(v=>v.id===it.id);if(j&&k)for(let p of ['x','y','size','rot'])it[p]=mix(j,k,p)}}
-function updateList(){q('scenes').replaceChildren(...film.map((a,i)=>new Option((i+1)+' · '+a.name,i)));q('scenes').value=shot;q('clockline').max=endFilm();q('keys').replaceChildren(new Option('Keyframes',''),...cur().keys.map((a,i)=>new Option(a.t.toFixed(2)+'s',i)));displayTime()}
-function displayTime(){q('timeFilm').textContent=clock.toFixed(2)+' / '+endFilm().toFixed(2)+'s';q('clockline').value=clock}
+function updateList(){q('scenes').replaceChildren(...film.map((a,i)=>new Option((i+1)+' · '+a.name,i)));q('scenes').value=shot;q('clockline').max=endFilm();q('keys').replaceChildren(new Option('Keyframes',''),...cur().keys.map((a,i)=>new Option(a.t.toFixed(2)+'s',i)));displayTime();refreshTimeline()}
+function displayTime(){q('timeFilm').textContent=clock.toFixed(2)+' / '+endFilm().toFixed(2)+'s';q('clockline').value=clock;q('filmPlayhead').style.left=(endFilm()?100*clock/endFilm():0)+'%';q('timelineSceneTime').textContent=sceneTime().toFixed(2)+' / '+(cur()?.len||0).toFixed(2)+'s'}
 function position(t){const prior=activeView(sel());clock=Math.max(0,Math.min(endFilm(),t));let i=0;while(i<film.length-1&&base(i+1)<=clock)i++
  if(i!==shot)showShot(i)
  let v=clock-base(i),a=cur(),ks=a.keys
- if(ks.length){let left=ks.filter(k=>k.t<=v).pop()||{...a,t:0},right=ks.find(k=>k.t>v)||left;let f=right===left?0:(v-left.t)/(right.t-left.t);applyFrame(left,right,f*f*(3-2*f))}
+ if(ks.length){let left=ks.filter(k=>k.t<=v).pop()||{...a,t:0},right=ks.find(k=>k.t>v)||left;let f=right===left?0:(v-left.t)/(right.t-left.t);applyFrame(left,right,f*f*(3-2*f))}else applyFrame(a,a,0)
  phase=clock*5;displayTime();if(prior!==activeView(sel())&&sel()?.rigViews)refreshSet()}
 function halt(){playing=false;song.pause();paused=true;q('filmPlay').textContent='▶ Preview';if(making){making=false;finish()}}
 function jump(t){liveMotion.clear();liveViews.clear();halt();position(t);if(sel()?.rigViews)refreshSet();if(song.src&&song.readyState)song.currentTime=Math.min(clock,song.duration)}
-function tickFilm(){if(!playing)return;let t=song.src&&!song.ended?song.currentTime:(performance.now()-epoch)/1000;position(t);if(clock>=endFilm()||song.ended)halt()}
+function tickFilm(){if(!playing)return;let t=NeoTimeline.playbackTime(clock,(performance.now()-epoch)/1000,song.currentTime,!!song.src&&!song.paused&&!song.ended);position(t);if(clock>=endFilm())halt()}
 async function startFilm(record){rememberShot();jump(record||clock>=endFilm()?0:clock);if(record){making=true;await q('hrecord').onclick();if(rec?.state!=='recording'){making=false;return}}
- else if(song.src){try{await ctx.resume();await song.play()}catch{return note('Check your soundtrack')}}
+ else if(song.src&&(!Number.isFinite(song.duration)||clock<song.duration)){try{await ctx.resume();await song.play()}catch{return note('Check your soundtrack')}}
  epoch=performance.now()-clock*1000;playing=true;paused=false;q('filmPlay').textContent='Ⅱ Pause';note(record?'Recording • keep this tab visible':'Preview')}
 q('filmPlay').onclick=()=>playing?halt():startFilm(false)
-q('exportFilm').onclick=()=>playing?halt():startFilm(true)
+q('exportFilm').onclick=()=>playing?halt():checkProject(true)
 q('rewind').onclick=()=>{rememberShot();jump(0)}
 q('clockline').oninput=e=>{if(!playing)rememberShot();jump(+e.target.value)}
+function refreshTimeline(force=false){
+ if(!readyDesk||!cur()||(!force&&q('filmTimelinePanel').closest('.tools')?.hidden))return;
+ const strip=q('filmSceneStrip');strip.replaceChildren();
+ film.forEach((s,i)=>{
+  const b=document.createElement('button');b.textContent=s.name+' · '+s.len+'s';b.style.flex=Math.max(s.len,.1)+' 1 0';b.style.minWidth='34px';b.style.overflow='hidden';b.style.textOverflow='ellipsis';b.style.whiteSpace='nowrap';b.title=s.name;
+  b.setAttribute('aria-pressed',String(i===shot));if(i===shot)b.style.background='#5b7544';
+  b.onclick=()=>{if(making)return;rememberShot();switchShot(i)};strip.append(b);
+ });
+ const filter=q('timelineActor'),prior=filter.value;
+ filter.replaceChildren(new Option('All cues',''),...items.filter(a=>a.rig).map(a=>new Option(a.name,a.id)));
+ filter.value=[...filter.options].some(o=>o.value===prior)?prior:'';
+ const holder=q('filmCueRows');holder.replaceChildren();
+ const ev=NeoTimeline.events(cur(),filter.value);
+ if(!ev.length){holder.textContent='No cues in this scene. Add actions in Layers or camera keys.';return}
+ for(const event of ev){
+  const row=document.createElement('div');row.style.cssText='display:flex;gap:5px;align-items:center;flex-wrap:wrap;border-top:1px solid #465367;padding:4px 0';
+  const seek=document.createElement('button');seek.textContent=event.t.toFixed(2)+'s';seek.onclick=()=>{if(!making)jump(base(shot)+event.t)};
+  const label=document.createElement('span');label.style.flex='1';label.textContent=(event.actor?event.actor+' · ':'')+event.label+(event.duration?' · '+event.duration.toFixed(2)+'s':'');
+  const time=document.createElement('input');time.type='number';time.min=0;time.max=cur().len;time.step=.01;time.value=event.t.toFixed(2);time.setAttribute('aria-label','New cue time');time.style.width='75px';
+  const move=document.createElement('button');move.textContent='Move';move.onclick=()=>editCue(event,Number(time.value));
+  const remove=document.createElement('button');remove.textContent='Remove';remove.onclick=()=>editCue(event,null);
+  row.append(seek,label,time,move,remove);holder.append(row);
+ }
+}
+function editCue(event,time){
+ if(playing||making)return note('Pause before editing the timeline');
+ try{
+  rememberShot();
+  const result=NeoTimeline.changeCue(cur(),event,time);
+  if(event.kind==='keys')cur().keys=result;
+  else{const actor=items.find(a=>a.id===event.actorId);if(!actor)throw Error('Layer not found');actor[event.kind]=result}
+  rememberShot(event.kind==='keys');updateList();jump(clock);refreshTimeline(true);
+  note(time==null?'Cue removed':'Cue moved to '+time.toFixed(2)+'s');
+ }catch(e){note(e.message)}
+}
+q('timelineActor').onchange=()=>refreshTimeline(true);
+window.addEventListener('neo-timeline-open',()=>refreshTimeline(true));
+q('fitAudioLength').onclick=()=>{
+ if(playing||making||!finiteDuration(song.duration)||!song.src)return note('Load a soundtrack and pause the film first');
+ rememberShot();const last=film.length-1,len=+(song.duration-base(last)).toFixed(3);
+ if(len<.1||len>3600)return note('Earlier scenes already exceed the soundtrack, or the final scene is too long');
+ if(len<film[last].len&&!confirm('Shorten the final scene? Cues beyond its new end will be flagged but not deleted.'))return;
+ film[last].len=len;if(shot===last)q('lengthS').value=len;
+ jump(Math.min(clock,endFilm()));updateList();note('Final scene fitted to soundtrack');
+};
+function finiteDuration(v){return Number.isFinite(v)&&v>0}
+function projectAudit(){
+ const hasAudio=!!song.src;
+ return NeoTimeline.audit(film,{
+  imageReady:im=>!!im?.naturalWidth&&!!im?.naturalHeight,
+  rigFor:path=>rigs.get(path),chooseView:NeoViews.chooseView,
+  actionsFor:(a,rig)=>actorActions(a,rig),poseReady:path=>assets.has(path),
+  clubReady:!!pics[13],
+  sidReady:pose=>pose==='Hidden'||(pose.startsWith('Stand ')?!!pics[Number(pose.split(' ')[1].replace('°',''))/45]:['Sit','Point','Wave','Tea'].includes(pose)?!!poseSheet:pose==='Guitar'?pics.length>=14:pics.length>=11),
+  encoder:!!encoderFor(hasAudio),hasAudio,audioDuration:song.duration
+ });
+}
+function checkProject(exportIntent=false){
+ if(playing||making||!readyDesk)return note('Pause the film before checking');
+ rememberShot();const audit=projectAudit();
+ if(exportIntent&&!audit.blocked&&!audit.counts.warning){startFilm(true);return}
+ const summary=q('filmCheckSummary'),report=q('filmCheckReport');
+ summary.textContent=audit.scenes+' scenes · '+audit.duration.toFixed(2)+'s · '+audit.actors+' layers · '+audit.cues+' cues';
+ report.value=[audit.counts.error+' errors · '+audit.counts.warning+' warnings · '+audit.counts.info+' notes',...audit.issues.map(i=>i.severity.toUpperCase()+' — '+(i.scene!=null?'Scene '+(i.scene+1)+' · ':'')+(i.actor?i.actor+' · ':'')+i.message),'Structural check only; real-time video and animation quality require visual review.'].join('\n');
+ q('filmCheckProceed').disabled=audit.blocked;
+ q('filmCheckProceed').textContent=audit.counts.warning?'Export with warnings':'Export video';
+ q('filmCheckNote').textContent=audit.blocked?'Resolve errors before recording.':'';
+ q('filmCheckDialog').showModal();
+}
+q('checkFilm').onclick=()=>checkProject();
+q('filmCheckClose').onclick=()=>q('filmCheckDialog').close();
+q('filmCheckProceed').onclick=()=>{q('filmCheckDialog').close();startFilm(true)};
+q('filmCheckCopy').onclick=async()=>{try{if(navigator.clipboard&&window.isSecureContext)await navigator.clipboard.writeText(q('filmCheckReport').value);else{q('filmCheckReport').select();if(!document.execCommand('copy'))throw Error()}q('filmCheckNote').textContent='Copied'}catch{q('filmCheckReport').select();q('filmCheckNote').textContent='Press Ctrl+C to copy the report'}};
 q('keys').onchange=e=>{if(e.target.value!=='')jump(base(shot)+cur().keys[+e.target.value].t)}
-q('putKey').onclick=()=>{halt();rememberShot();let t=+(clock-base(shot)).toFixed(3);cur().keys=cur().keys.filter(k=>Math.abs(k.t-t)>.005);cur().keys.push({...frame(),t});cur().keys.sort((a,b)=>a.t-b.t);updateList();note('Key saved at '+t+'s • drag the time slider and set another')}
-q('dropKey').onclick=()=>{if(q('keys').value!==''){cur().keys.splice(+q('keys').value,1);updateList()}}
+q('putKey').onclick=()=>{halt();const key=frame();rememberShot(true);let t=+(clock-base(shot)).toFixed(3);cur().keys=cur().keys.filter(k=>Math.abs(k.t-t)>.005);cur().keys.push({...key,t});cur().keys.sort((a,b)=>a.t-b.t);updateList();note('Key saved at '+t+'s • drag the time slider and set another')}
+q('dropKey').onclick=()=>{if(q('keys').value!==''){cur().keys.splice(+q('keys').value,1);rememberShot(true);jump(clock);updateList()}}
 function switchShot(i){halt();showShot(i);jump(base(i))}
 q('scenes').onchange=e=>{let i=+e.target.value;rememberShot();switchShot(i)}
 for(let id of ['lengthS','sceneName'])q(id).onchange=()=>{rememberShot();cur().keys=cur().keys.filter(k=>k.t<=cur().len);clock=Math.min(clock,base(shot+1));updateList()}
@@ -782,7 +860,7 @@ window.addEventListener('keydown',e=>{if(false&&!timeline&&!p.hidden&&['ArrowLef
 #hd #rail{background:#161c26;border-top:1px solid #374253;padding:6px}#hd #rail button{background:transparent;color:#b8c5d5}#hd #rail button[aria-pressed=true]{background:#354252;color:#c1fa89}
 #hd #panes{background:#202832;padding:12px;max-height:26vh;overflow:auto}#hd #panes input:not([type=range],[type=checkbox]){background:#121823;color:white;padding:7px;border:1px solid #465367;border-radius:6px;max-width:150px}
 #hd #panes #actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}#hd #panes #actions button{background-position:left center;background-size:contain;background-repeat:no-repeat;padding-left:48px;height:46px}
-#hd #desk .transport{width:100%}#hd #desk #clockline{flex:1;min-width:130px}#hd #desk #exportFilm{background:#c1fa89;color:#152319;padding:10px 15px}#hd #desk #exportFilm:disabled{opacity:.5}#hd #desk{justify-content:center}#hd #dropScene,#hd #removeLayer{color:#ffb4ad;background:#473338}#hd #panes #setPanel{width:auto!important;flex:1}#hd #notice:empty{display:none}#hd #panes input[type=range]{accent-color:#baf785}
+#hd #filmTimelinePanel{width:100%}#hd #filmCheckDialog::backdrop{background:#0009}#hd #desk .transport{width:100%}#hd #desk #clockline{flex:1;min-width:130px}#hd #desk #exportFilm{background:#c1fa89;color:#152319;padding:10px 15px}#hd #desk #exportFilm:disabled{opacity:.5}#hd #desk{justify-content:center}#hd #dropScene,#hd #removeLayer{color:#ffb4ad;background:#473338}#hd #panes #setPanel{width:auto!important;flex:1}#hd #notice:empty{display:none}#hd #panes input[type=range]{accent-color:#baf785}
 </style><script>(()=>{
 const by=id=>document.getElementById(id),header=by('hd').querySelector('nav'),desk=by('desk')
 let link=document.createElement('a');link.href='/recordings';link.textContent='Recordings';link.target='_blank';link.rel='noopener';link.className='movies'
@@ -804,7 +882,7 @@ bar.before(rail,panes);rail.id='rail';panes.id='panes';bar.style.display='none'
 function row(parent,ids,cls=''){let d=document.createElement('div');d.className='tools '+cls;parent.append(d)
 for(let key of ids.split(' ')){let el=key[0]==='@'?by(key.slice(1)).parentElement:by(key);d.append(el)}return d}
 let pages=[]
-function select(i){pages.forEach(([b,d],j)=>{b.setAttribute('aria-pressed',i===j);d.hidden=i!==j})}
+function select(i){pages.forEach(([b,d],j)=>{b.setAttribute('aria-pressed',i===j);d.hidden=i!==j});if(pages[i]?.[0].textContent==='Timeline')window.dispatchEvent(new Event('neo-timeline-open'))}
 function tab(label,ids){let b=document.createElement('button');b.textContent=label;let i=pages.length;b.onclick=()=>select(i);rail.append(b);let d=row(panes,ids);pages.push([b,d]);return d}
 let shot=tab('Scenes','scenes sceneName @lengthS newScene duplicate earlier later dropScene hscene @hpic xmas')
 tab('Character','sidMode hsingtools hwalktools hmood motionBox @hsize @hpace @posesFile')
@@ -812,10 +890,10 @@ let props=tab('Layers','buildSet setPanel')
 let lib=tab('Assets','libraryButton actions rigImportLabel rigRefresh rigViewBuilder')
 let music=tab('Audio','@hfile hvoc hsens')
 let sens=document.createElement('label');sens.textContent='Sensitivity ';sens.append(by('hsens'));music.append(sens)
-tab('Camera & keys','@camzoom @panX @panY putKey keys dropKey hframe')
+tab('Timeline','filmTimelinePanel');tab('Camera & keys','@camzoom @panX @panY putKey keys dropKey hframe')
 let proj=tab('Projects','projectName saveProject projects openProject setSave @setOpen')
 for(let a of desk.querySelectorAll('a'))lib.append(a)
-let play=row(desk,'rewind filmPlay clockline timeFilm exportFilm','transport')
+let play=row(desk,'rewind filmPlay clockline timeFilm checkFilm exportFilm','transport')
 desk.prepend(play);desk.append(by('notice'));by('trackrow').hidden=true
 by('actions').hidden=false;by('libraryButton').hidden=true
 let plus=by('asset').parentElement.cloneNode(true);plus.querySelector('input').remove();plus.tabIndex=0;plus.textContent='＋ Import asset';plus.onclick=()=>by('asset').click();lib.prepend(plus)

@@ -147,6 +147,7 @@ class Page(h.BaseHTTPRequestHandler):
   if path=='/rig-master-status':
    f=work/'MasterRig.puppet'
    return self.send(json.dumps({'ready':f.is_file(),'sha256':hashlib.sha256(f.read_bytes()).hexdigest() if f.is_file() else None}).encode())
+  if path=='/director-timeline.js':return self.send(base/'director-timeline.js','text/javascript; charset=utf-8')
   if path=='/director-poses.js':return self.send(base/'director-poses.js','text/javascript; charset=utf-8')
   if path=='/director-views.js':return self.send(base/'director-views.js','text/javascript; charset=utf-8')
   if path=='/director-motion.js':return self.send(base/'director-motion.js','text/javascript; charset=utf-8')
