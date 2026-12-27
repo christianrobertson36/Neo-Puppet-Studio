@@ -1,0 +1,94 @@
+/* Reusable timed actions, screenplay compiler and production helpers. */
+(function(root){
+'use strict';
+const presets={
+ greeting:[{t:0,action:'wave-right'},{t:2.1,action:'idle'}],
+ point:[{t:0,action:'point-right'},{t:2,action:'idle'}],
+ walk:[{t:0,action:'walk'},{t:3,action:'idle'}],
+ sit:[{t:0,action:'sit'},{t:3,action:'idle'}],
+ guitar:[{t:0,action:'guitar'},{t:4,action:'idle'}]
+};
+const keys={q:'wave-left',e:'wave-right',w:'walk',s:'idle',a:'point-left',d:'point-right',z:'sit',g:'guitar'};
+const actionNames=[...new Set([...Object.values(keys),'custom'])];
+const formats={landscape:{w:1920,h:1080,sx:0,sw:1920},portrait:{w:1080,h:1920,sx:656.25,sw:607.5}};
+const finite=Number.isFinite;
+function format(id){return formats[id]||formats.landscape}
+function cleanKeys(value){
+ const out={...keys};
+ for(const [k,a] of Object.entries(value||{}))if(/^[a-z0-9]$/.test(k)&&actionNames.includes(a))out[k]=a;
+ return out;
+}
+function addActions(existing,cues,start,len,supports){
+ const additions=cues.map(c=>({t:+(start+c.t).toFixed(3),action:c.action}));
+ for(const c of additions){
+  if(!finite(c.t)||c.t<0||c.t>=len)throw Error('Action sequence does not fit this scene');
+  if(!supports(c.action,c.t))throw Error('Unsupported action: '+c.action);
+  if(additions.filter(a=>Math.abs(a.t-c.t)<.005).length!==1)throw Error('Duplicate action time');
+ }
+ return [...(existing||[]).filter(c=>!additions.some(a=>Math.abs(a.t-c.t)<.005)),...additions].sort((a,b)=>a.t-b.t);
+}
+function activeAt(list,t){return (list||[]).filter(c=>finite(c.t)&&finite(c.duration)&&t>=c.t&&t<c.t+c.duration)}
+function mouth(rms,ratio,sensitivity){
+ const energy=Math.min(1,rms*sensitivity);
+ return energy<.09?-1:energy<.18?5:ratio>.94?0:ratio<.46?2:energy>.8?1:energy>.48?4:3;
+}
+function clipWindow(clip,seek,total){
+ const start=Math.max(clip.t,seek),end=Math.min(clip.t+clip.duration,total);
+ if(end<=start)return null;
+ return {delay:start-seek,offset:start-clip.t,duration:end-start};
+}
+function parseScript(text){
+ if(typeof text!=='string'||text.length>50000)throw Error('Script exceeds 50,000 characters');
+ const scenes=[];let current;
+ const number=(v,min,max,label)=>{const n=Number(v);if(v===''||!finite(n)||n<min||n>max)throw Error('Invalid '+label);return n};
+ for(const [index,line] of text.split(/\r?\n/).entries()){
+  const src=line.trim();if(!src||src.startsWith('#'))continue;
+  const m=src.match(/^(SCENE|CAST|ACTION|SAY|VIEW|AUDIO)\s+(.+)$/i);
+  try{
+   if(!m)throw Error('Expected SCENE, CAST, ACTION, SAY, VIEW or AUDIO');
+   const kind=m[1].toUpperCase(),p=m[2].split('|').map(v=>v.trim()),[a,b,c,d,e]=p;
+   if(kind==='SCENE'){
+    if(p.length!==2||!a||a.length>80||scenes.length>=60)throw Error('SCENE name | seconds (maximum 60 scenes)');
+    current={name:a,len:number(b,.1,3600,'scene duration'),cast:[],actions:[],views:[],dialogue:[],audio:[]};scenes.push(current);continue;
+   }
+   if(!current)throw Error('Start with SCENE');
+   if(kind==='CAST'){
+    if(p.length!==4||!/^[\w-]{1,32}$/.test(a)||!b||current.cast.some(v=>v.alias===a)||current.cast.length>=20)throw Error('CAST alias | library character | x | size; aliases must be unique');
+    current.cast.push({alias:a,asset:b,x:number(c,0,1920,'x position'),size:number(d,5,190,'size')});continue;
+   }
+   if(!(kind==='AUDIO'&&b==='-')&&!current.cast.some(v=>v.alias===b))throw Error('Unknown cast alias '+b);
+   const t=number(a,0,current.len,'cue time');if(t>=current.len)throw Error('Cue must be before scene end');
+   if(kind==='AUDIO'){
+    if(p.length!==4||!/^Audio\/Clip_[\w-]{1,75}\.bin$/.test(c))throw Error('AUDIO time | alias or - | saved clip path | volume %');
+    current.audio.push({t,alias:b,path:c,volume:number(d,0,100,'volume')/100});
+   }else if(kind==='SAY'){
+    const duration=number(c,.1,3600,'dialogue duration'),caption=p.slice(3).join(' | ');
+    if(p.length<4||!caption||caption.length>400||t+duration>current.len+.001)throw Error('SAY time | alias | duration | text (must fit scene)');
+    current.dialogue.push({t,alias:b,duration,text:caption});
+   }else{
+    if(p.length!==3||!c)throw Error(kind+' time | alias | '+(kind==='VIEW'?'angle':'action'));
+    const list=kind==='ACTION'?current.actions:current.views;
+    if(list.some(v=>v.alias===b&&Math.abs(v.t-t)<.005))throw Error('Duplicate '+kind.toLowerCase()+' cue');
+    list.push({t,alias:b,[kind==='ACTION'?'action':'view']:c});
+   }
+  }catch(err){throw Error('Line '+(index+1)+': '+err.message)}
+ }
+ if(!scenes.length)throw Error('Add at least one scene');
+ return scenes;
+}
+function compileScript(text,resolve,makeId,actionsAt,viewKeys){
+ const plan=parseScript(text);
+ return plan.map(s=>{
+  const aliases=new Map(),actors=s.cast.map(c=>{
+   const source=resolve(c.asset);if(!source)throw Error(s.name+': unknown or ambiguous character '+c.asset);
+   const actor={...source,id:makeId(),name:c.alias,x:c.x,size:c.size,rigCues:[],rigViewCues:[],rigTravel:[]};aliases.set(c.alias,actor);return actor;
+  });
+  for(const v of s.views){const actor=aliases.get(v.alias);if(!viewKeys(actor).includes(v.view))throw Error(s.name+': '+v.alias+' has no '+v.view+' view');actor.rigViewCues.push({t:v.t,view:v.view})}
+  for(const a of actors)a.rigViewCues.sort((a,b)=>a.t-b.t);
+  for(const v of s.actions){const actor=aliases.get(v.alias);actor.rigCues=addActions(actor.rigCues,[{t:0,action:v.action}],v.t,s.len,(action,t)=>actionsAt(actor,t).includes(action))}
+  return {name:s.name,len:s.len,actors,dialogue:s.dialogue.map(({alias,...d})=>({...d,actorId:aliases.get(alias).id})),audio:s.audio.map(({alias,...c})=>({...c,actorId:alias==='-'?'':aliases.get(alias).id}))};
+ });
+}
+const api={presets,keys,actionNames,formats,format,cleanKeys,addActions,activeAt,mouth,clipWindow,parseScript,compileScript};
+if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.NeoProduction=api;
+})(typeof globalThis!=='undefined'?globalThis:this);

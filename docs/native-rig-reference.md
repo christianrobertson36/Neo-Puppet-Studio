@@ -148,3 +148,28 @@ Director's Timeline tab contains the film scene strip and a scene-local list of 
 ### Recording and recovery
 
 Director locks editing and project navigation while a take is starting, recording or finalizing. Duplicate recording requests are rejected. If the browser tab is hidden, an encoder fails, the user stops early or the upload size cap is approaching, the available take is marked partial; it is not represented as a finished film. The latest take remains available for review and local download, including when saving to TrueNAS fails. **Retry NAS save** retries the same unique take path; the server's immutable file rule prevents overwrites. A conflict after a retry is checked against the stored file length. The 1.2 GB NAS limit is enforced; an oversized take can still be downloaded locally. Keep the tab open and visible until recording finishes. Browser recording remains real-time and should be visually reviewed; these safeguards do not guarantee a playable file after an encoder failure.
+
+### One-pass video production tools
+
+Director now has **Actions**, **Audio**, **Script** and **Video** format controls. The reusable action sequences are checked against the exact selected actor/view at every cue; unsupported actions are rejected instead of deforming the wrong artwork. Select a character in Layers and choose an action sequence, or use Two-character greeting to schedule alternating waves on the selected actor and another compatible actor. Assign keyboard triggers or use the supplied defaults. Triggers preview actions or record cues at the playhead. Key mappings are saved locally and in project versions.
+
+The Audio tab supports an optional master soundtrack plus scene-local voice and effects clips. Import a recording, choose the speaker (or sound effect), set its volume and attach at the playhead. Saved clips are reusable. Speech-assigned clips use their own live amplitude/spectral analyser to drive populated mouth artwork; timed dialogue captions can also select the speaker for a master soundtrack. The audio mix is sent to preview and to recording through a near-peak compressor. Clips and captions appear in the timeline and are persisted with projects. Audio clips are limited to 25 MB / 120 seconds each, 40 decoded assets or 256 MB decoded audio per session. The browser's heuristic is **not** phoneme-accurate speech recognition; missing mouth slots and unsuitable pose artwork remain rig limitations.
+
+The Script tab assembles existing character assets into editable scenes, with validation before replacement. It uses a simple line format, no AI generation or transcription:
+
+```text
+SCENE Interview | 8
+CAST A | exact imported library name or asset path | 650 | 64
+CAST B | second imported character name or path | 1270 | 64
+ACTION 0 | A | idle
+ACTION 0 | B | idle
+SAY 1 | A | 3 | Hello there!
+SAY 4 | B | 3 | Hello!
+# Optional: VIEW 0 | A | three-quarter
+# Optional: AUDIO 1 | A | Audio/Clip_actual_saved_name.bin | 100
+# Use - instead of a cast alias for a sound effect.
+```
+
+Use **Insert example using your characters** for actual available IDs and inspect saved audio paths in the script panel. Scene duration, positions, sizes, aliases, supplied angles and action support are validated. Text cues produce captions, not AI-generated speech; upload recorded dialogue separately or reference saved audio clips in the script. The current scene background is reused in generated scenes. Script builds replace the current edit after confirmation, retaining saved project versions and original assets.
+
+Choose **16:9 · 1080p** or **9:16 · Shorts** at export. Shorts capture an actual 1080 × 1920 centre crop of the 1920 × 1080 stage. Dark preview guides mark the cropped-out artwork; captions are rendered within the selected frame, guides are not encoded. Review actor positions in every scene. Neither format automatically uploads to YouTube. The real-time browser recorder, Adobe import, visual rigging and actual speech timing require live testing.

@@ -1,0 +1,19 @@
+name: Director browser smoke test
+on:
+  workflow_dispatch:
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start isolated studio
+        run: docker compose up -d --build --wait
+      - name: Install browser test dependencies
+        run: |
+          python -m pip install pillow playwright
+          python -m playwright install --with-deps chromium
+      - name: Run end-to-end Director recording
+        run: python tests/director_browser_smoke.py
+      - name: Clean up isolated studio
+        if: always()
+        run: docker compose down -v

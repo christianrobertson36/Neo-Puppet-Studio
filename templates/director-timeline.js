@@ -4,9 +4,10 @@
 const array=v=>Array.isArray(v)?v:[];
 const finite=Number.isFinite;
 const keyFields=['x','y','size','rot'],cameraFields=['x','y','size','z','px','py'];
-const labels={rigCues:'Action',rigViewCues:'View',rigTravel:'Walk',keys:'Camera / position'};
+const labels={rigCues:'Action',rigViewCues:'View',rigTravel:'Walk',keys:'Camera / position',dialogue:'Dialogue',audioClips:'Audio'};
 function events(scene,actorId=''){
  const list=[];
+ for(const kind of ['dialogue','audioClips'])for(const [i,c] of array(scene?.[kind]).entries())if(finite(c?.t)&&(!actorId||actorId===c.actorId))list.push({kind,index:i,t:c.t,actorId:c.actorId,actor:array(scene.items).find(a=>a.id===c.actorId)?.name,label:kind==='dialogue'?String(c.text).slice(0,80):String(c.name),duration:c.duration});
  for(const [i,k] of array(scene?.keys).entries())if(finite(k?.t)&&!actorId)list.push({kind:'keys',index:i,t:k.t,label:'Camera / position'});
  for(const a of array(scene?.items)){
   if(actorId&&a.id!==actorId)continue;
@@ -18,11 +19,11 @@ function events(scene,actorId=''){
  return list.sort((a,b)=>a.t-b.t||a.kind.localeCompare(b.kind));
 }
 function changeCue(scene,event,newTime){
- const old=event.kind==='keys'?array(scene.keys):array(array(scene.items).find(a=>a.id===event.actorId)?.[event.kind]);
+ const old=['keys','dialogue','audioClips'].includes(event.kind)?array(scene[event.kind]):array(array(scene.items).find(a=>a.id===event.actorId)?.[event.kind]);
  if(!Object.hasOwn(labels,event.kind)||!old[event.index])throw Error('Cue no longer exists');
  if(newTime==null)return old.filter((_,i)=>i!==event.index);
  if(!finite(newTime)||newTime<0||newTime>=scene.len)throw Error('Choose a time within the scene');
- if(old.some((c,i)=>i!==event.index&&Math.abs(c.t-newTime)<.005))throw Error('A cue of this type already exists at that time');
+ if(!['audioClips','dialogue'].includes(event.kind)&&old.some((c,i)=>i!==event.index&&Math.abs(c.t-newTime)<.005))throw Error('A cue of this type already exists at that time');
  return old.map((c,i)=>i===event.index?{...c,t:newTime}:c).sort((a,b)=>a.t-b.t);
 }
 function preserveBase(previous,next,localTime,force=false){

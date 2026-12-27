@@ -32,3 +32,8 @@ assert.ok(T.audit([scene],{...context,audioDuration:12}).issues.some(i=>i.code==
 assert.equal(T.audit([scene],{...context,encoder:false}).blocked,true);
 assert.ok(T.audit([{...scene,keys:[{...scene.keys[0],z:0}]}],context).issues.some(i=>i.code==='key-transform'));
 console.log('Timeline: cue sort, move/delete/collision checks, base-frame preservation, audio tail and project validation passed');
+const audioScene={...scene,dialogue:[{t:1,duration:2,actorId:'a',text:'Hello'}],audioClips:[{t:1,duration:3,actorId:'a',name:'Voice'},{t:2,duration:1,actorId:'',name:'Effect'}]};
+assert.equal(T.events(audioScene).filter(x=>x.kind==='audioClips').length,2);
+assert.equal(T.events(audioScene,'a').filter(x=>x.kind==='audioClips').length,1);
+const audioEvent=T.events(audioScene).find(x=>x.kind==='audioClips');
+assert.equal(T.changeCue(audioScene,audioEvent,2).filter(c=>c.t===2).length,2);
