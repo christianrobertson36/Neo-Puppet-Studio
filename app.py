@@ -1,5 +1,6 @@
 import comfy_client
 import native_walk
+import face_slots
 import walk_upgrade
 from character_views import CharacterViews
 import puppet_export
@@ -183,13 +184,29 @@ class Page(h.BaseHTTPRequestHandler):
    return self.send(f,{'.png':'image/png','.json':'application/json'}.get(f.suffix,'application/octet-stream'))
   self.send(director if path=='/director' else christmas if path=='/christmas' else page,'text/html; charset=utf-8')
  def do_POST(self):
-  if self.path in ('/rig-walk-check','/rig-add-eye-triggers','/rig-gentle-walk'):
+  if urlsplit(self.path).path=='/rig-face-draft':
+   if self.headers.get('X-Neo')!='studio' or self.headers.get('Origin')!='http://'+self.headers.get('Host',''):return self.send_error(403)
+   try:
+    n=int(self.headers.get('Content-Length','0'))
+    if not 0<n<=face_slots.MAX_IMAGE:return self.send_error(413)
+    data=self.rfile.read(n)
+    if len(data)!=n:raise ValueError('Incomplete face crop')
+    slot=parse_qs(urlsplit(self.path).query).get('slot',[''])[0]
+    return self.send(json.dumps(face_slots.queue_draft(data,slot)).encode())
+   except ValueError as e:return self.send(json.dumps({'error':str(e)}).encode(),status=400)
+   except (RuntimeError,OSError,KeyError) as e:return self.send(json.dumps({'error':'Local ComfyUI unavailable or rejected the draft. Check configuration.'}).encode(),status=502)
+  if self.path in ('/rig-walk-check','/rig-add-eye-triggers','/rig-gentle-walk','/rig-face-slots','/rig-face-fill'):
    if self.headers.get('X-Neo')!='studio' or self.headers.get('Origin')!='http://'+self.headers.get('Host',''):return self.send_error(403)
    try:
     n=int(self.headers.get('Content-Length','0'))
     if not 0<n<=100000000:return self.send_error(413)
     data=self.rfile.read(n)
     if len(data)!=n:return self.send_error(400)
+    if self.path=='/rig-face-slots':
+     return self.send(json.dumps(face_slots.inspect(data)).encode())
+    if self.path=='/rig-face-fill':
+     puppet,uploads=face_slots.decode_request(data)
+     return self.send(face_slots.fill(puppet,uploads),'application/octet-stream')
     if self.path=='/rig-gentle-walk':
      return self.send(walk_upgrade.apply_gentle_walk(data),'application/octet-stream')
     if self.path=='/rig-add-eye-triggers':

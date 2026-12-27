@@ -5,6 +5,8 @@
 <style>
 *{box-sizing:border-box}body{background:#151923;color:#eee;font:16px system-ui;max-width:1000px;margin:30px auto;padding:20px}a{color:#bdf78b}label{display:block;margin:18px 0}input{display:block;margin-top:10px}button{padding:12px 18px;background:#bdf78b;color:#172019;border:0;border-radius:8px;font-weight:bold;cursor:pointer}button.secondary{background:#303a48;color:#eee}button:disabled{opacity:.5;cursor:wait}textarea{width:100%;background:#0e121a;color:#e4ebf4;border:1px solid #465262;padding:12px;border-radius:8px;font:12px monospace;resize:vertical}fieldset{border:1px solid #465262;border-radius:10px;padding:16px;margin:16px 0}p{color:#c1c9d4}#status{white-space:pre-wrap;overflow-wrap:anywhere}.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.previews{display:grid;grid-template-columns:1fr 1fr;gap:16px}figure{margin:16px 0}figcaption{font-weight:bold;margin-bottom:8px}img{display:block;width:100%;height:430px;object-fit:contain;background:repeating-conic-gradient(#353944 0% 25%,#292e37 0% 50%) 50%/20px 20px;border-radius:8px}select{background:#252d38;color:#fff;padding:8px;border:1px solid #465262;border-radius:6px}[hidden]{display:none!important}@media(max-width:650px){.previews{grid-template-columns:1fr}img{height:340px}}
 .saved-view-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin:12px 0}.saved-view-card{background:#202634;border:1px solid #3b4658;border-radius:8px;padding:10px;min-width:0}.saved-view-card h3{font-size:14px;margin:0 0 8px}.saved-view-card img{height:190px;background:white;object-fit:contain}.saved-view-card .view-link{display:block;padding:8px 0;font-size:13px}.saved-view-card .view-link[aria-disabled=true]{color:#a0a9b5}.saved-view-card.preferred{border-color:#bdf78b}.saved-view-card p{font-size:13px;margin:8px 0}@media(max-width:650px){.saved-view-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.saved-view-card img{height:160px}}
+
+.face-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-top:12px}.face-card{min-width:0;border:1px solid #465262;border-radius:8px;padding:10px;background:#202634}.face-card h3{font-size:14px;margin:0 0 5px}.face-card small{color:#c1c9d4;display:block}.face-card .face-preview{position:relative;height:114px;margin:10px 0;background:repeating-conic-gradient(#353944 0% 25%,#292e37 0% 50%) 50%/12px 12px}.face-preview img{position:absolute;inset:0;width:100%;height:100%;background:none;border-radius:0;object-fit:contain;image-rendering:auto}.face-card input{width:100%;font-size:12px}.face-card a{display:inline-block;font-size:13px;margin-top:8px}.face-card .state{color:#bdf78b}
 </style>
 <a href="/">Puppet Studio</a> · <a href="/builder">Character Builder</a>
 <h1>Export Rigged Puppet</h1>
@@ -32,6 +34,13 @@
 <p>Downloads a new copy. Requires real artwork in both blink layers and no existing triggers. Eye triggers preserve all Walk settings. Gentle Walk uses the corrected three-quarter settings (shorter stride, zero movement speed and toe bend, feet unpinned); it changes Walk parameters only, not the artwork or rig geometry.</p>
 <pre id="walkReport" style="white-space:pre-wrap;overflow-wrap:anywhere" role="status">No check performed.</pre>
 <p>In Adobe, add Walk to the puppet, tag the hips or waist, knees and ankles or heels, assign the left and right profile/quarter views, then set Walk Start to arrow keys. Export a new puppet after testing. <a href="https://helpx.adobe.com/adobe-character-animator/desktop/behaviors/learn-more-about-behaviors/body-directly-controlled.html" target="_blank" rel="noopener">Adobe walk setup</a>.</p></fieldset>
+<fieldset id="faceRepair"><legend>Restore missing face artwork</legend>
+<p>Use the Adobe puppet selected above. Download exact-size reference crops, edit them externally or generate a draft with your local ComfyUI. Review matching PNGs for empty blink and mouth slots; nothing is changed until you export a copy.</p>
+<div class="row"><button id="loadFace" class="secondary">Inspect face slots</button><button id="saveFace" disabled>Export repaired puppet</button></div>
+<p id="faceStatus" role="status">Select an Adobe-exported puppet above.</p>
+<div id="faceGrid" class="face-grid"></div>
+<p>Only transparent placeholders can be filled; existing artwork, joints, attachments and Walk settings stay unchanged. Review the artwork overlays before export, then test visemes and B/N triggers in Adobe.</p>
+</fieldset>
 <fieldset><legend>Conversion diagnostics</legend><div class="row"><button id="copy" class="secondary">Copy log</button><button id="clear" class="secondary">Clear</button><span id="copyStatus" role="status"></span></div><label for="log">Source, master and fitted layer bounds, alpha and conversion results</label><textarea id="log" rows="13" readonly></textarea></fieldset>
 <script>
 const el=id=>document.getElementById(id),msg=el('status'),log=el('log');
@@ -98,6 +107,136 @@ async function modifyExisting(gentle){
 }
 el('addEyes').onclick=()=>modifyExisting(false);
 el('gentleWalk').onclick=()=>modifyExisting(true);
+
+// The repair is independent of the installed master. All data is sent in
+// one request, without storing or altering the user's original file.
+let facePuppet=null,faceRows=[],faceBusy=false,draftBusy=false;
+const faceGrid=el('faceGrid'),faceStatus=el('faceStatus');
+function clearFace(){
+ for(const row of faceRows){if(row.url)URL.revokeObjectURL(row.url);if(row.draftUrl)URL.revokeObjectURL(row.draftUrl);}
+ faceRows=[];facePuppet=null;faceGrid.replaceChildren();el('saveFace').disabled=true;
+ faceStatus.textContent='Inspect the selected puppet to see missing face slots.';
+}
+el('walkMasterFile').addEventListener('change',clearFace);
+function updateFace(){
+ const count=faceRows.filter(r=>r.file).length;
+ el('saveFace').disabled=faceBusy||!count;
+ faceStatus.textContent=count?count+' replacement PNGs ready to export.':'Choose PNGs for the empty slots.';
+}
+function showFaceRows(data){
+ for(const slot of data.slots){
+  const card=document.createElement('article');card.className='face-card';
+  const name=document.createElement('h3');name.textContent=slot.name.toUpperCase();card.append(name);
+  const info=document.createElement('small');info.className='state';
+  info.textContent=slot.state==='unsupported'?'Unsupported or missing native slot':slot.state==='present'?'Artwork present · protected':'Empty · '+slot.width+' × '+slot.height+' px';card.append(info);
+  if(slot.state==='unsupported'){faceGrid.append(card);continue}
+  const preview=document.createElement('div');preview.className='face-preview';
+  const ref=document.createElement('img');ref.src=slot.reference;ref.alt=slot.name+' resting reference';preview.append(ref);card.append(preview);
+  if(slot.state==='empty'){
+   const link=document.createElement('a');link.href=slot.reference;link.download=slot.name.replaceAll(' ','-')+'-reference.png';link.textContent='Download reference crop';card.append(link);
+   const upload=document.createElement('input');upload.type='file';upload.accept='image/png,.png';upload.setAttribute('aria-label','Replace '+slot.name);card.append(upload);
+   const row={slot,file:null,url:null,input:upload,token:0};faceRows.push(row);
+   const generate=document.createElement('button');generate.className='secondary';generate.textContent='Generate local draft';generate.disabled=draftBusy;card.append(generate);row.generate=generate;
+   const draftPreview=document.createElement('div');draftPreview.hidden=true;draftPreview.className='face-preview';card.append(draftPreview);
+   const use=document.createElement('button');use.hidden=true;use.textContent='Use reviewed draft';card.append(use);
+   generate.onclick=async()=>{
+    if(draftBusy||faceBusy)return;
+    const original=facePuppet;
+    draftBusy=true;for(const x of faceRows)x.generate.disabled=true;
+    info.textContent='Queued on local ComfyUI…';use.hidden=true;draftPreview.hidden=true;draftPreview.replaceChildren();
+    if(row.draftUrl)URL.revokeObjectURL(row.draftUrl);row.draftUrl=null;row.draft=null;
+    try{
+     const source=await (await fetch(slot.reference)).blob();
+     const response=await fetch('/rig-face-draft?'+new URLSearchParams({slot:slot.name}),{method:'POST',headers:{'X-Neo':'studio','Content-Type':'image/png'},body:source});
+     const data=await response.json();if(!response.ok||!data.prompt_id)throw Error(data.error||'Draft queue failed');
+     let output=null;
+     for(let i=0;i<180;i++){
+      if(facePuppet!==original)return;
+      await new Promise(resolve=>setTimeout(resolve,3000));
+      const r=await fetch('/builder/history/'+encodeURIComponent(data.prompt_id));if(!r.ok)continue;
+      const job=(await r.json())[data.prompt_id];if(!job)continue;
+      if(job.status?.status_str==='error')throw Error('ComfyUI generation failed');
+      output=Object.values(job.outputs||{}).flatMap(n=>n.images||[]).find(im=>im.type==='output');
+      if(output)break;
+      if(job.status?.completed)throw Error('ComfyUI returned no image');
+     }
+     if(!output)throw Error('Timed out; check the local ComfyUI queue before retrying');
+     const imageResponse=await fetch('/builder/image?'+new URLSearchParams({filename:output.filename,subfolder:output.subfolder}));
+     if(!imageResponse.ok)throw Error('Draft image unavailable');
+     const bitmap=await createImageBitmap(await imageResponse.blob());
+     try{
+      const ratio=(bitmap.width/bitmap.height)/(slot.width/slot.height);
+      if(ratio<0.8||ratio>1.25)throw Error('Draft aspect ratio differs; use external editing instead');
+      const canvas=document.createElement('canvas');canvas.width=slot.width;canvas.height=slot.height;
+      const g=canvas.getContext('2d');g.drawImage(bitmap,0,0,slot.width,slot.height);
+      // Feather only the outside of the patch, avoiding a hard rectangular seam.
+      const rgba=g.getImageData(0,0,slot.width,slot.height),edge=Math.max(1,Math.round(Math.min(slot.width,slot.height)*0.08));
+      for(let y=0;y<slot.height;y++)for(let x=0;x<slot.width;x++){
+       const d=Math.min(x,y,slot.width-1-x,slot.height-1-y);rgba.data[(y*slot.width+x)*4+3]*=Math.min(1,d/edge);
+      }
+      g.putImageData(rgba,0,0);const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+      if(!blob||facePuppet!==original)return;
+      row.draft=new File([blob],slot.name+'-draft.png',{type:'image/png'});row.draftUrl=URL.createObjectURL(blob);
+      const base=new Image();base.src=slot.reference;const overlay=new Image();overlay.src=row.draftUrl;draftPreview.append(base,overlay);draftPreview.hidden=false;use.hidden=false;
+      info.textContent='Draft ready · review crop and character identity';
+     }finally{bitmap.close()}
+    }catch(e){if(facePuppet===original)info.textContent=e.message}
+    finally{draftBusy=false;for(const x of faceRows)x.generate.disabled=faceBusy}
+   };
+   use.onclick=()=>{
+    if(!row.draft||faceBusy)return;
+    row.token++;if(row.url)URL.revokeObjectURL(row.url);row.url=URL.createObjectURL(row.draft);row.file=row.draft;upload.value='';
+    preview.querySelector('.replacement')?.remove();const overlay=new Image();overlay.src=row.url;overlay.className='replacement';preview.append(overlay);
+    info.textContent='Reviewed draft selected';updateFace();
+   };
+   upload.onchange=async()=>{
+    const token=++row.token;
+    if(row.url)URL.revokeObjectURL(row.url);row.url=null;row.file=null;preview.querySelector('.replacement')?.remove();
+    const f=upload.files[0];updateFace();if(!f)return;
+    const url=URL.createObjectURL(f);
+    const overlay=new Image();overlay.className='replacement';overlay.alt=slot.name+' replacement preview';
+    try{
+     overlay.src=url;await overlay.decode();
+     if(token!==row.token){URL.revokeObjectURL(url);return}
+     if(overlay.naturalWidth!==slot.width||overlay.naturalHeight!==slot.height)throw Error('Expected '+slot.width+' × '+slot.height+' PNG');
+     if(f.size>8000000)throw Error('PNG exceeds 8 MB');
+     row.url=url;row.file=f;preview.append(overlay);info.textContent='Ready · '+slot.width+' × '+slot.height+' px';updateFace();
+    }catch(e){URL.revokeObjectURL(url);if(token!==row.token)return;upload.value='';info.textContent=e.message;updateFace()}
+   };
+  }
+  faceGrid.append(card);
+ }
+ updateFace();
+}
+el('loadFace').onclick=async()=>{
+ const f=el('walkMasterFile').files[0];
+ if(!f){faceStatus.textContent='Select an Adobe-exported puppet above first.';return}
+ clearFace();faceBusy=true;el('loadFace').disabled=true;el('walkMasterFile').disabled=true;faceStatus.textContent='Reading face artwork…';
+ try{
+  const r=await fetch('/rig-face-slots',{method:'POST',headers:{'X-Neo':'studio','Content-Type':'application/octet-stream'},body:f});
+  const d=await r.json();if(!r.ok)throw Error(d.error||'Face inspection failed');
+  facePuppet=f;showFaceRows(d);
+  const missing=d.slots.filter(s=>s.state==='empty').length;
+  faceStatus.textContent=missing?missing+' empty native face slots. Upload matching PNGs.':'No supported empty face slots found.';
+ }catch(e){faceStatus.textContent=e.message;append('[face] '+e.message)}
+ finally{faceBusy=false;el('loadFace').disabled=false;el('walkMasterFile').disabled=false}
+};
+el('saveFace').onclick=async()=>{
+ const rows=faceRows.filter(r=>r.file);
+ if(!facePuppet||!rows.length||faceBusy)return;
+ faceBusy=true;el('saveFace').disabled=true;el('loadFace').disabled=true;el('walkMasterFile').disabled=true;for(const r of faceRows){r.input.disabled=true;r.generate.disabled=true;}
+ faceStatus.textContent='Preserving rig and patching empty face layers…';
+ try{
+  const manifest=new TextEncoder().encode(JSON.stringify({puppet_bytes:facePuppet.size,images:rows.map(r=>({slot:r.slot.name,length:r.file.size}))}));
+  const len=new ArrayBuffer(4);new DataView(len).setUint32(0,manifest.length);
+  const r=await fetch('/rig-face-fill',{method:'POST',headers:{'X-Neo':'studio','Content-Type':'application/octet-stream'},body:new Blob([len,manifest,facePuppet,...rows.map(r=>r.file)])});
+  if(!r.ok){const d=await r.json().catch(()=>({}));throw Error(d.error||'Face export failed')}
+  const url=URL.createObjectURL(await r.blob()),a=document.createElement('a');a.href=url;a.download=facePuppet.name.replace(/\.puppet$/i,'')+'-face-repaired.puppet';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
+  faceStatus.textContent='New puppet downloaded. '+rows.length+' face slots filled; native rig unchanged. Test in Adobe, or select the new file above to add eye triggers.';
+  append('[face] '+faceStatus.textContent);
+ }catch(e){faceStatus.textContent=e.message;append('[face] '+e.message)}
+ finally{faceBusy=false;el('loadFace').disabled=false;el('walkMasterFile').disabled=false;for(const r of faceRows){r.input.disabled=false;r.generate.disabled=draftBusy;}el('saveFace').disabled=!faceRows.some(r=>r.file)}
+};
 
 const savedSelect=el('savedCharacter'),savedGrid=el('savedViewGrid'),savedStatus=el('savedViewStatus');
 let savedCharacters=[];

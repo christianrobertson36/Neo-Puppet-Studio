@@ -80,3 +80,21 @@ values to a single existing native Walk behavior, verifies the active
 native objects, and preserves all other archive bytes. It does not repair
 hips, feet, layer order, or generate directional artwork. Use the corrected
 puppet for its authored attachments; the preset alone is not a replacement.
+
+## Filling missing facial artwork
+
+Open Rig & face tools from the Studio homepage and choose an Adobe-exported
+puppet. Inspect face slots to see existing native blink and viseme bindings,
+their exact rectangle sizes and resting-reference crops. Existing nonempty
+layers are protected. Transparent slots accept only matching-size PNGs with
+alpha and nonempty artwork. The optional per-slot Generate local draft
+button queues the installed ComfyUI Qwen workflow only when clicked. Drafts
+are fit to the crop and edge-feathered for review, but must be explicitly
+selected before export; identity, alignment and seam quality are not assured.
+
+Export repaired puppet patches only the selected pixel channels in the
+original embedded PSD, leaving its bounds, other artwork, merged resting
+image, native log, refs, triggers, and all other archive data unchanged.
+After filling both blink slots, select the new puppet and add B/N eye
+triggers if wanted. No new hand layers, trigger groups or view-specific
+rigs are invented. Adobe must still verify artwork visibility and motion.

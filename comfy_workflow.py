@@ -47,3 +47,31 @@ def build_workflow(image, pose="neutral", custom="", seed=None):
     node(12, "SaveImage", images=decoded, filename_prefix="NeoPuppet/pose")
     return graph
 
+
+FACE_DRAFTS = {
+    'left blink':'Close the visible eye naturally with the eyelid, preserve the existing glasses frame and skin.',
+    'right blink':'Close the visible eye naturally with the eyelid, preserve the existing glasses frame and skin.',
+    'ah':'Open the mouth vertically for AH as in father.',
+    'd':'Shape the mouth for a D or T consonant, tongue behind upper teeth.',
+    'ee':'Make the EE vowel with slightly spread lips and visible upper teeth.',
+    'f':'Make F or V with lower lip against upper teeth.',
+    'l':'Make the L consonant with tongue touching upper teeth.',
+    'm':'Close the lips gently for M, B or P.',
+    'oh':'Round the lips for the OH vowel.',
+    'r':'Shape the lips for R while keeping the jaw relaxed.',
+    's':'Make S with slightly parted lips and teeth close together.',
+    'uh':'Open the lips slightly for UH.',
+    'w-oo':'Purse and round the lips for W or OO.',
+}
+
+def build_face_workflow(image, slot, seed=None):
+    if slot not in FACE_DRAFTS:
+        raise ValueError('Unsupported face draft slot')
+    graph=build_workflow(image,seed=seed)
+    graph['7']['inputs']['prompt']=(
+        'Edit ONLY the visible eye or mouth in this exact close-up crop. '
+        + FACE_DRAFTS[slot] +
+        ' Keep the same character, camera angle, exact framing, lighting, material, '
+        ' skin texture, background and scale. Preserve the crop edges and every other pixel as closely as possible. '
+        ' Return only the edited crop, not a whole head or character, no text or panels.')
+    return graph
