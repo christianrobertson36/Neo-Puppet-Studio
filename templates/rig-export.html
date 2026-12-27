@@ -30,7 +30,7 @@
 <p>Check an Adobe-exported puppet for native Walk behaviour and directional body artwork. This does not modify the installed front rig.</p>
 <div class="row"><button id="checkInstalledWalk" class="secondary">Check installed master</button></div>
 <label>Adobe-exported puppet (.puppet)<input id="walkMasterFile" type="file" accept=".puppet"></label>
-<div class="row"><button id="checkWalkFile" class="secondary">Check puppet</button><button id="addEyes">Add B/N eye triggers · keep rig</button><button id="gentleWalk" class="secondary">Gentle Walk preset · in place</button></div>
+<div class="row"><button id="checkWalkFile" class="secondary">Check puppet</button><button id="addEyes">Add B/N eye triggers · keep rig</button><button id="gentleWalk" class="secondary">Gentle Walk preset · in place</button><button id="sendDirector" class="secondary">Add to Neo Director</button></div>
 <p>Downloads a new copy. Requires real artwork in both blink layers and no existing triggers. Eye triggers preserve all Walk settings. Gentle Walk uses the corrected three-quarter settings (shorter stride, zero movement speed and toe bend, feet unpinned); it changes Walk parameters only, not the artwork or rig geometry.</p>
 <pre id="walkReport" style="white-space:pre-wrap;overflow-wrap:anywhere" role="status">No check performed.</pre>
 <p>In Adobe, add Walk to the puppet, tag the hips or waist, knees and ankles or heels, assign the left and right profile/quarter views, then set Walk Start to arrow keys. Export a new puppet after testing. <a href="https://helpx.adobe.com/adobe-character-animator/desktop/behaviors/learn-more-about-behaviors/body-directly-controlled.html" target="_blank" rel="noopener">Adobe walk setup</a>.</p></fieldset>
@@ -238,6 +238,18 @@ el('saveFace').onclick=async()=>{
  finally{faceBusy=false;el('loadFace').disabled=false;el('walkMasterFile').disabled=false;for(const r of faceRows){r.input.disabled=false;r.generate.disabled=draftBusy;}el('saveFace').disabled=!faceRows.some(r=>r.file)}
 };
 
+el('sendDirector').onclick=async()=>{
+ const file=el('walkMasterFile').files[0],report=el('walkReport');
+ if(!file){report.textContent='Select your Adobe puppet first.';return}
+ el('sendDirector').disabled=true;report.textContent='Preparing shared artwork for Director…';
+ try{
+  const r=await fetch('/rig-director-import?'+new URLSearchParams({name:file.name.replace(/\.puppet$/i,'')}),{method:'POST',headers:{'X-Neo':'studio','Content-Type':'application/octet-stream'},body:file});
+  const d=await r.json();if(!r.ok)throw Error(d.error||'Director import failed');
+  report.textContent='Added '+d.name+' to the Director asset library. '+Object.keys(d.patches).length+' face patches available. Adobe Walk and native triggers are not executed by Director.';
+  append('[director] '+report.textContent);
+  const link=document.createElement('a');link.href='/director';link.textContent='Open Director';link.style.display='block';report.append(link);
+ }catch(e){report.textContent=e.message}finally{el('sendDirector').disabled=false}
+};
 const savedSelect=el('savedCharacter'),savedGrid=el('savedViewGrid'),savedStatus=el('savedViewStatus');
 let savedCharacters=[];
 function renderSavedViews(){

@@ -22,7 +22,7 @@
 <select aria-label="Layer" id=pick></select><label>＋ Asset<input id=asset hidden type=file multiple accept="image/png,image/jpeg,image/webp"></label>
 <label>Scale <input type=range id=ps min=5 max=190></label><label>Rotate <input type=range id=pr min=-180 max=180></label>
 <select id=pfx aria-label="Movement"><option>Still</option><option>Bounce</option><option>Sway</option><option>Drift</option></select>
-<label><input id=pfront type=checkbox> In front of Sid</label><label><input id=psh type=checkbox> Shadow</label>
+<label id=rigVoiceLabel hidden><input id=rigVoice type=checkbox> Audio-reactive mouth</label><label id=rigBlinkLabel hidden><input id=rigBlink type=checkbox> Auto blink</label><label><input id=pfront type=checkbox> In front of Sid</label><label><input id=psh type=checkbox> Shadow</label>
 <button id=toplayer>Raise</button><button id=cloneLayer>Copy</button><button id=removeLayer>Remove</button>
 <label>Camera <input type=range min=100 max=200 value=100 id=camzoom></label>
 <button id=setSave>Save set</button><label>Open set<input hidden type=file accept=".json" id=setOpen></label>
@@ -44,7 +44,7 @@
 <nav id=desk hidden>
 <input aria-label="Project name" id=projectName value="My video"><button id=saveProject class=go>Save project</button><select id=projects aria-label="Saved projects"></select><button id=openProject>Open</button>
 <label>＋ Pose sheet<input type=file hidden id=posesFile accept="image/png"></label><a href="/" target="_blank">Prepare Character</a><a href="/characters" target="_blank">Prepared files</a><button id=libraryButton>Asset library</button><button id=exportFilm>Export 1080p</button><span id=notice>Connecting to TrueNAS…</span>
-<div id=actions hidden></div>
+<div id=actions hidden></div><label id=rigImportLabel>＋ Adobe puppet<input id=rigImport hidden type=file accept=".puppet"></label><button id=rigRefresh>Refresh character library</button>
 <div id=trackrow><select id=scenes aria-label="Scenes"></select><input id=sceneName aria-label="Scene name" value="Christmas room"><label>Seconds <input style="width:58px" type=number min=.1 step=.1 value=8 id=lengthS></label>
 <button id=newScene>＋ Scene</button><button id=duplicate>Duplicate</button><button id=earlier>←</button><button id=later>→</button><button id=dropScene>Delete scene</button>
 <select aria-label="Sid pose" id=sidMode><option>Sing</option><option>Guitar</option><option>Walk</option><option>Sit</option><option>Point</option><option>Wave</option><option>Tea</option><option>Hidden</option><option>Stand 0°</option><option>Stand 45°</option><option>Stand 90°</option><option>Stand 135°</option><option>Stand 180°</option><option>Stand 225°</option><option>Stand 270°</option><option>Stand 315°</option></select>
@@ -232,6 +232,10 @@ function refreshSet(i=selected){
  pick.value=i;let a=sel()
  for(let k of ['pr','pfx','pfront','psh','toplayer','cloneLayer','removeLayer'])q(k).disabled=!a
  q('ps').min=a?5:35;q('ps').max=a?190:140;q('ps').value=a?a.size:q('hsize').value
+ const face=a?.rig&&rigs.get(a.rig)?.patches;
+ q('rigVoiceLabel').hidden=!face||!Object.keys(face).some(n=>!n.endsWith('blink'));
+ q('rigBlinkLabel').hidden=!face||!Object.keys(face).some(n=>n.endsWith('blink'));
+ q('rigVoice').checked=a?.rigVoice!==false;q('rigBlink').checked=a?.rigBlink!==false;
  q('pr').value=a?.rot||0;q('pfx').value=a?.fx||'Still';q('pfront').checked=!!a?.front;q('psh').checked=!!a?.shadow
 }
 function editSet(on){panel.hidden=!on;refreshSet();main.style.cursor=on?'move':''}
@@ -239,6 +243,8 @@ q('buildSet').onclick=()=>editSet(panel.hidden)
 pick.onchange=()=>refreshSet(+pick.value)
 q('ps').oninput=e=>{if(sel())sel().size=+e.target.value;else q('hsize').value=e.target.value}
 for(let [k,key] of Object.entries({pr:'rot',pfx:'fx',pfront:'front',psh:'shadow'}))q(k).oninput=e=>{if(sel())sel()[key]=k==='pr'?+e.target.value:k==='pfx'?e.target.value:e.target.checked}
+q('rigVoice').onchange=()=>{if(sel()?.rig)sel().rigVoice=q('rigVoice').checked};
+q('rigBlink').onchange=()=>{if(sel()?.rig)sel().rigBlink=q('rigBlink').checked};
 q('toplayer').onclick=()=>{items.push(...items.splice(selected,1));refreshSet(items.length-1)}
 q('cloneLayer').onclick=()=>{items.push({...sel(),x:sel().x+65});refreshSet(items.length-1)}
 q('removeLayer').onclick=()=>{items.splice(selected,1);refreshSet(-1)}
@@ -255,7 +261,16 @@ function paintSet(front){
  if(a.fx==='Bounce')g.translate(0,-H*.045*Math.abs(s))
  if(a.fx==='Drift')g.translate(W*.18*s,H*.08*Math.cos(phase))
  g.rotate(a.rot*Math.PI/180+(a.fx==='Sway'?.075*s:0))
- g.drawImage(a.im,u,v,w,h,-W/2,-H/2,W,H);g.restore()
+ g.drawImage(a.im,u,v,w,h,-W/2,-H/2,W,H);
+ const rig=a.rig&&rigs.get(a.rig);
+ if(rig&&a.tile<0){
+  const overlay=name=>{const p=rig.patches[name];if(!p)return;const [x,y,pw,ph]=p.at;
+   g.drawImage(rig.face,...p.source,-W/2+x*W/w,-H/2+y*H/h,pw*W/w,ph*H/h)};
+  // Director's existing amplitude/spectral heuristic, not Adobe phoneme recognition.
+  if(a.rigVoice!==false&&song.src&&!song.paused&&pose>=0)overlay(['ah','oh','w-oo','ee','l','m'][pose]);
+  if(a.rigBlink!==false&&((phase/5+items.indexOf(a)*.73)%4.2)<.13){overlay('left blink');overlay('right blink')}
+ }
+ g.restore()
  }}
 function coord(e){let b=screen.getBoundingClientRect(),r=Math.min(b.width/1920,b.height/1080)*q('camzoom').value/100;return [960-Number(q("panX").value)+(e.clientX-b.left-b.width/2)/r,540-Number(q("panY").value)+(e.clientY-b.top-b.height/2)/r]}
 main.addEventListener('pointerdown',e=>{
@@ -300,7 +315,7 @@ paintSet(false);g.save();g.translate(0,dySid);let k=Number(q('hsize').value)/100
 let close=mode!=='walk'&&q('hportrait').checked
 g.translate(960+off,close?26:982);g.scale(k,k);g.translate(-960,close?0:-1448)
 if(img&&!close&&q("sidMode").value!=="Hidden"){g.save();g.translate(960+(mode==='walk'&&q('htravel').checked?((phase/Math.PI*312+2040)%4080-2040)*mirror:0),1444);g.scale(1,.094);let shadow=g.createRadialGradient(0,0,0,0,0,555);shadow.addColorStop(0,'#180b04aa');shadow.addColorStop(1,'#180b0400');g.fillStyle=shadow;g.fillRect(-555,-555,1110,1110);g.restore()}
-if(q('sidMode').selectedIndex>=8)g.drawImage(pics[q('sidMode').selectedIndex-8],417,0);else poseDraw()
+if(q('sidMode').value!=='Hidden'&&pics.length>=11){if(q('sidMode').selectedIndex>=8){const im=pics[q('sidMode').selectedIndex-8];if(im)g.drawImage(im,417,0)}else poseDraw()}
 g.restore();paintSet(true);g.restore();frames++}
 q('hguitar').onclick=()=>{if(pics.length<14)return msg('Load Sid-Scenes.html to play guitar');idx=0;q('hportrait').checked=false;beginMotion('guitar')}
 q('hpic').onchange=async e=>{let f=e.target.files[0];if(!f)return;let im=new Image();im.src=await readSet(f);try{await im.decode();scene=im;q('hscene').value='Custom'}catch{msg('Choose a PNG or JPEG background')}}
@@ -355,12 +370,42 @@ if(!Array.isArray(a)||![8,11,14,15,17].includes(a.length)||!a.every(s=>typeof s=
 let imgs=a.map(s=>{let im=new Image();im.src=s;im.alt='Sid';return im});await Promise.all(imgs.map(im=>im.decode()))
 pics.forEach(im=>im.remove());pics=imgs;for(let im of pics)main.prepend(im);show(0)
 if(save&&db)db.transaction('angles','readwrite').objectStore('angles').put(a,'sid')}
-let film=[],shot=0,clock=0,playing=false,epoch=0,making=false,soundFile,soundPath,poseSheet,files=[],assets=new Map(),paths=new Map(),readyDesk=false
+let film=[],shot=0,clock=0,playing=false,epoch=0,making=false,soundFile,soundPath,poseSheet,files=[],assets=new Map(),paths=new Map(),rigs=new Map(),readyDesk=false
 const note=s=>q('notice').textContent=s,uid=()=>Date.now()+'_'+Math.random().toString(36).slice(2,8),safeName=s=>s.replace(/[^a-z0-9_-]/ig,'_').slice(0,36)||'Film',base=i=>film.slice(0,i).reduce((n,v)=>n+v.len,0),endFilm=()=>base(film.length),cur=()=>film[shot]
 const getJSON=async path=>{let r=await fetch('/'+path);if(!r.ok)throw Error(path);return r.json()}
 async function put(path,data){let r=await fetch('/'+path,{method:'POST',headers:{'X-Neo':'studio'},body:data});if(!r.ok&&r.status!==409)throw Error(path+' '+r.status);if(!files.includes(path))files.push(path)}
 function register(im,path){paths.set(im,path);assets.set(path,im);return im}
 async function imageAt(path){if(assets.has(path))return assets.get(path);if(!files.includes(path)||!path.endsWith('.png'))throw Error('Missing asset');let im=new Image;im.src='/'+path;await im.decode();return register(im,path)}
+async function loadRig(path){
+ if(rigs.has(path))return rigs.get(path);
+ const m=path.match(/^Assets\/Rig_([a-f0-9]{32})\.json$/);if(!m)throw Error('Invalid Director character');
+ const data=await getJSON(path),id=m[1];
+ if(data.version!==1||data.id!==id||data.image!=='Assets/Rig_'+id+'.png'||data.atlas!=='Assets/RigFace_'+id+'.png'||typeof data.name!=='string')throw Error('Invalid character manifest');
+ const [im,face]=await Promise.all([imageAt(data.image),imageAt(data.atlas)]);
+ if(data.width!==im.naturalWidth||data.height!==im.naturalHeight)throw Error('Character dimensions differ');
+ const patches={};
+ for(const [name,p] of Object.entries(data.patches||{})){
+  const valid=(a,w,h)=>Array.isArray(a)&&a.length===4&&a.every(Number.isInteger)&&a[0]>=0&&a[1]>=0&&a[2]>0&&a[3]>0&&a[0]+a[2]<=w&&a[1]+a[3]<=h;
+  if(!valid(p.source,face.naturalWidth,face.naturalHeight)||!valid(p.at,im.naturalWidth,im.naturalHeight)||p.source[2]!==p.at[2]||p.source[3]!==p.at[3])throw Error('Invalid face patch');
+  patches[name]=p;
+ }
+ const rig={...data,im,face,patches};rigs.set(path,rig);return rig;
+}
+async function refreshRigLibrary(){
+ files=await getJSON('library');
+ for(const path of files.filter(p=>/^Assets\/Rig_[a-f0-9]{32}\.json$/.test(p))){
+  try{await loadRig(path)}catch(e){note('Character asset skipped: '+e.message)}
+ }
+}
+q('rigRefresh').onclick=async()=>{try{await refreshRigLibrary();buildLibrary();note('Character library refreshed')}catch(e){note(e.message)}};
+q('rigImport').onchange=async e=>{
+ const f=e.target.files[0];if(!f)return;q('rigImport').disabled=true;note('Importing Adobe puppet artwork…');
+ try{
+  const r=await fetch('/rig-director-import?'+new URLSearchParams({name:f.name.replace(/\.puppet$/i,'')}),{method:'POST',headers:{'X-Neo':'studio','Content-Type':'application/octet-stream'},body:f});
+  const d=await r.json();if(!r.ok)throw Error(d.error||'Import failed');
+  await refreshRigLibrary();buildLibrary();q('actions').hidden=false;note(d.name+' available in Assets; select it to add to the scene.');
+ }catch(e){note(e.message)}finally{q('rigImport').disabled=false;e.target.value=''}
+};
 async function storeImage(im,path){if(paths.has(im))return paths.get(im);path=path||'Assets/Custom_'+uid()+'.png'
 if(!files.includes(path)){let c=document.createElement('canvas');c.width=im.naturalWidth;c.height=im.naturalHeight;c.getContext('2d').drawImage(im,0,0);await put(path,await new Promise(ok=>c.toBlob(ok)))}
 register(im,path);return path}
@@ -368,24 +413,27 @@ const defaults=Array.from({length:17},(_,i)=>i===15?'Scenes/Christmas.png':i===1
 function refreshProjects(){q('projects').replaceChildren(new Option('Saved versions',''),...files.filter(x=>x.startsWith('Projects/')&&x.endsWith('.json')).sort().reverse().map(x=>new Option(x.slice(9,-5),x)))}
 async function startDesk(local){
  try{
- files=await getJSON('library');refreshProjects()
+ files=await getJSON('library');refreshProjects();await refreshRigLibrary();let hasSid=true
  if(defaults.every(x=>files.includes(x))){
  let imgs=await Promise.all(defaults.map(imageAt));pics.forEach(im=>im.remove());pics=imgs;for(let im of pics)main.prepend(im);show(0)
  }else{
- if(!local||local.length!==17){msg('Load Sid-Scenes.html once to initialise TrueNAS');pendingRoom=true;return}
+ if(!local||local.length!==17){hasSid=false}else{
  await load(local,true)
  for(let i=0;i<17;i++){note('Saving defaults '+(i+1)+'/17');if(!files.includes(defaults[i]))await put(defaults[i],await (await fetch(local[i])).blob());register(pics[i],defaults[i])}
  }
+ }
  for(let f of files.filter(v=>/^Assets\/(Cast_|Custom_)/.test(v)))await imageAt(f);if(files.includes('Assets/Poses.png'))poseSheet=await imageAt('Assets/Poses.png')
- openChristmas();q('hlabel').hidden=true;q('desk').hidden=false;readyDesk=true;items.forEach(a=>a.id=uid());film=[capture()];updateList();buildLibrary()
- if(!files.includes('Scenes/Christmas.json'))await put('Scenes/Christmas.json',JSON.stringify(await serial(film[0])))
+ if(hasSid){openChristmas();q('hlabel').hidden=true}
+ else{p.hidden=false;pics.forEach(im=>im.hidden=true);q('sidMode').value='Hidden';q('hscene').value='Slate';screen.hidden=false;mode='sing';paused=false;phase=0;last=0;cancelAnimationFrame(anim);anim=requestAnimationFrame(loop);msg('Add characters from Assets. Load Sid-Scenes.html only if you need Sid.')}
+ q('desk').hidden=false;readyDesk=true;items.forEach(a=>a.id=uid());film=[capture()];updateList();buildLibrary();if(rigs.size)q('actions').hidden=false
+ if(hasSid&&!files.includes('Scenes/Christmas.json'))await put('Scenes/Christmas.json',JSON.stringify(await serial(film[0])))
  note('TrueNAS • NeoStudio • Ready')
  }catch(e){msg('Setup failed • '+e.message)}
 }
 function capture(){return {name:q('sceneName').value,len:Math.min(3600,Math.max(.1,+q('lengthS').value||8)),bg:q('hscene').value,scene,items:items.map(a=>({...a})),sid:q('sidMode').value,idx,mirror,close:q('hportrait').checked,mood:q('hmood').value,keys:cur()?.keys||[],...frame()}}
 function frame(){return {x:+q('hx').value,y:dySid,size:+q('hsize').value,z:+q('camzoom').value,px:+q('panX').value,py:+q('panY').value,layers:items.map(a=>{a.id??=uid();return {id:a.id,x:a.x,y:a.y,size:a.size,rot:a.rot}})}}
 function rememberShot(){if(!readyDesk)return;items.forEach(a=>a.id??=uid());film[shot]=capture()}
-function setActor(){let v=q('sidMode').value;if(v==='Sing'&&![0,1,7].includes(idx))idx=0;mode=v==='Walk'?'walk':v==='Guitar'?'guitar':'sing';if(mode==='guitar')idx=0;q('hwalktools').hidden=mode!=='walk';q('hsingtools').hidden=mode==='walk';q('hface').hidden=mode!=='sing'}
+function setActor(){let v=q('sidMode').value;if(pics.length<11&&v!=='Hidden'){q('sidMode').value=v='Hidden';note('Sid artwork not loaded; other characters are available in Assets')}if(v==='Sing'&&![0,1,7].includes(idx))idx=0;mode=v==='Walk'?'walk':v==='Guitar'?'guitar':'sing';if(mode==='guitar')idx=0;q('hwalktools').hidden=mode!=='walk';q('hsingtools').hidden=mode==='walk';q('hface').hidden=mode!=='sing'}
 function showShot(i){shot=i;let a=cur();scene=a.scene;items=a.items.map(v=>({...v}));idx=a.idx;mirror=a.mirror;q('hscene').value=a.bg;q('sceneName').value=a.name;q('lengthS').value=a.len;q('sidMode').value=a.sid;q('hmood').value=a.mood;q('hportrait').checked=a.close;setActor();applyFrame(a,a,0);refreshSet(-1);updateList()}
 function applyFrame(a,b,u){let mix=(a,b,k)=>a[k]+(b[k]-a[k])*u
  for(let [key,id] of Object.entries({x:'hx',size:'hsize',z:'camzoom',px:'panX',py:'panY'}))q(id).value=mix(a,b,key)
@@ -427,17 +475,22 @@ async function saveFilm(){halt();rememberShot();note('Saving project…');try{
  }catch(e){note('Save failed • '+e.message)}}
 q('saveProject').onclick=saveFilm
 q('openProject').onclick=async()=>{let path=q('projects').value;if(!path||!confirm('Open saved project? Unsaved changes will be lost.'))return;halt();try{let a=await getJSON(path)
- for(let v of a.shots){if(v.scene)v.scene=await imageAt(v.scene);for(let it of v.items)it.im=await imageAt(it.im)}
+ await refreshRigLibrary();for(let v of a.shots){if(v.scene)v.scene=await imageAt(v.scene);for(let it of v.items){it.im=await imageAt(it.im);if(it.rig)await loadRig(it.rig)}}
  if(a.soundPath&&/^Audio\/[\w-]+\.bin$/.test(a.soundPath)){let r=await fetch('/'+a.soundPath);if(!r.ok)throw Error('Missing soundtrack');let f=new File([await r.blob()],'Music',{type:a.mime});q('hfile').onchange({target:{files:[f]}});soundPath=a.soundPath}
  else{song.removeAttribute('src');song.load();soundFile=soundPath=null}
  film=a.shots;q('projectName').value=a.name;q('bodyMotion').value=a.motion;motionSetting();switchShot(0);note('Opened • '+a.name)}catch(e){note('Open failed • '+e.message)}}
 q('libraryButton').onclick=()=>q('actions').hidden=!q('actions').hidden
 function buildLibrary(){let bar=q('actions');bar.replaceChildren()
  function tile(name,im,fn,t=-1){let b=document.createElement('button');b.textContent=name;b.style.backgroundImage='url("'+im.src+'")';if(t>=0){b.style.backgroundSize='76px 76px';b.style.backgroundPosition=(-(t%2)*38)+'px '+(-Math.floor(t/2)*38)+'px'}b.onclick=fn;bar.append(b)}
- tile('Room',pics[15],()=>{scene=pics[15];q('hscene').value='Custom'});tile('Club',pics[13],()=>q('hscene').value='Club')
+ if(pics[15])tile('Room',pics[15],()=>{scene=pics[15];q('hscene').value='Custom'});if(pics[13])tile('Club',pics[13],()=>q('hscene').value='Club')
  function add(name,im,t){items.push(prop(name,im,960,650,38,true,'Still',t));editSet(true);refreshSet(items.length-1)}
- ;['Beaver','TV','Table','Letters'].forEach((n,i)=>tile(n,pics[16],()=>add(n,pics[16],i),i))
+ if(pics[16])['Beaver','TV','Table','Letters'].forEach((n,i)=>tile(n,pics[16],()=>add(n,pics[16],i),i))
  for(let [path,im] of assets)if(/^Assets\/(Cast_|Custom_)/.test(path))tile(path.includes('Cast_')?path.slice(12,-27):'Add',im,()=>add(path.slice(7,-4),im,-1))
+ for(const [path,rig] of rigs)tile(rig.name,rig.im,()=>{
+  const actor=prop(rig.name,rig.im,960,620,64,true,'Still',-1);
+  actor.rig=path;actor.rigVoice=true;actor.rigBlink=true;items.push(actor);editSet(true);refreshSet(items.length-1);
+  note(rig.name+' added. '+(Object.keys(rig.patches).length?'Use Layers to adjust movement and available face controls.':'No populated face slots; resting artwork only.'));
+ });
  if(poseSheet)for(let j=3;j<=6;j++)q('sidMode').options[j].disabled=false; if(poseSheet)['Sit','Point','Wave','Tea'].forEach((n,i)=>tile(n,poseSheet,()=>{q('sidMode').value=n;setActor()},i))
 }
 for(let j=3;j<=6;j++)q('sidMode').options[j].disabled=true; q('sidMode').onchange=()=>{if(q('sidMode').selectedIndex>=3&&q('sidMode').selectedIndex<=6&&!poseSheet){note('Import Sid poses first');q('sidMode').value='Sing'}setActor()}
@@ -496,7 +549,7 @@ function tab(label,ids){let b=document.createElement('button');b.textContent=lab
 let shot=tab('Scenes','scenes sceneName @lengthS newScene duplicate earlier later dropScene hscene @hpic xmas')
 tab('Character','sidMode hsingtools hwalktools hmood motionBox @hsize @hpace @posesFile')
 let props=tab('Layers','buildSet setPanel')
-let lib=tab('Assets','libraryButton actions')
+let lib=tab('Assets','libraryButton actions rigImportLabel rigRefresh')
 let music=tab('Audio','@hfile hvoc hsens')
 let sens=document.createElement('label');sens.textContent='Sensitivity ';sens.append(by('hsens'));music.append(sens)
 tab('Camera & keys','@camzoom @panX @panY putKey keys dropKey hframe')

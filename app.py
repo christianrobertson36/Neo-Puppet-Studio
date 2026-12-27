@@ -1,6 +1,7 @@
 import comfy_client
 import native_walk
 import face_slots
+import director_puppets
 import walk_upgrade
 from character_views import CharacterViews
 import puppet_export
@@ -184,6 +185,17 @@ class Page(h.BaseHTTPRequestHandler):
    return self.send(f,{'.png':'image/png','.json':'application/json'}.get(f.suffix,'application/octet-stream'))
   self.send(director if path=='/director' else christmas if path=='/christmas' else page,'text/html; charset=utf-8')
  def do_POST(self):
+  if urlsplit(self.path).path=='/rig-director-import':
+   if self.headers.get('X-Neo')!='studio' or self.headers.get('Origin')!='http://'+self.headers.get('Host',''):return self.send_error(403)
+   try:
+    n=int(self.headers.get('Content-Length','0'))
+    if not 0<n<=100000000 or shutil.disk_usage(work).free<n+1073741824:return self.send_error(413)
+    data=self.rfile.read(n)
+    if len(data)!=n:raise ValueError('Incomplete puppet upload')
+    name=parse_qs(urlsplit(self.path).query).get('name',['Imported puppet'])[0]
+    with lock:info=director_puppets.import_puppet(data,name,work/'Assets')
+    return self.send(json.dumps(info).encode())
+   except (ValueError,OSError,zipfile.BadZipFile,struct.error) as e:return self.send(json.dumps({'error':str(e)}).encode(),status=400)
   if urlsplit(self.path).path=='/rig-face-draft':
    if self.headers.get('X-Neo')!='studio' or self.headers.get('Origin')!='http://'+self.headers.get('Host',''):return self.send_error(403)
    try:

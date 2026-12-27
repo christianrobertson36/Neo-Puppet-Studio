@@ -98,3 +98,9 @@ image, native log, refs, triggers, and all other archive data unchanged.
 After filling both blink slots, select the new puppet and add B/N eye
 triggers if wanted. No new hand layers, trigger groups or view-specific
 rigs are invented. Adobe must still verify artwork visibility and motion.
+
+### Reuse native puppet artwork in Neo Director
+
+In Rig & Face Tools, select a supported Neo `.puppet` and choose **Add to Neo Director**, or import the puppet from Director's **Assets** tab. Its layered PSD is converted to a transparent resting image plus a compact atlas of the populated, bound blink and alternate mouth artwork. The content-addressed files live in the existing Director Assets library; the Adobe puppet is not edited. Selecting the character tile adds it to a scene, with existing layer positioning, keyframes, motion effects and recording. Audio-reactive mouth and automatic blink controls use the actual available patches, not Adobe's phoneme recognition. Empty slots remain empty and unsupported rigs are not guaranteed to import faithfully.
+
+This is artist artwork reuse, not an implementation of the Adobe runtime. Native Walk, draggers, triggers and meshes are not played in Director; continue using Adobe for those and render footage there when needed. No external image generation is performed by importing.
