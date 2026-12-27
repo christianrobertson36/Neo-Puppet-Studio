@@ -1,5 +1,6 @@
 import comfy_client
 import native_walk
+import rig_validation
 import face_slots
 import director_puppets
 import walk_upgrade
@@ -122,6 +123,9 @@ class Page(h.BaseHTTPRequestHandler):
    encoded=json.dumps(lines,ensure_ascii=True)
    if len(encoded)>12000:encoded=json.dumps(lines[:10]+['[log truncated]']+lines[-10:],ensure_ascii=True)
    self.send_header('X-Neo-Conversion-Log',encoded)
+  if getattr(self,'validation',None):
+   encoded=json.dumps(rig_validation.summary(self.validation),ensure_ascii=True,separators=(',',':'))
+   self.send_header('X-Neo-Validation',encoded)
   self.end_headers()
   if isinstance(data,Path):
    with data.open('rb') as f:shutil.copyfileobj(f,self.wfile)
@@ -136,7 +140,9 @@ class Page(h.BaseHTTPRequestHandler):
   if path=='/rig-walk-status':
    f=work/'MasterRig.puppet'
    if not f.is_file():return self.send(json.dumps({'error':'No master installed'}).encode())
-   try:return self.send(json.dumps(native_walk.inspect(f.read_bytes())).encode())
+   try:
+    data=f.read_bytes();info=native_walk.inspect(data);info['validation']=rig_validation.safe_puppet(data,info)
+    return self.send(json.dumps(info).encode())
    except (OSError,ValueError,zipfile.BadZipFile) as e:return self.send(json.dumps({'error':str(e)}).encode(),status=400)
   if path=='/rig-master-status':
    f=work/'MasterRig.puppet'
@@ -226,9 +232,10 @@ class Page(h.BaseHTTPRequestHandler):
      return self.send(walk_upgrade.apply_gentle_walk(data),'application/octet-stream')
     if self.path=='/rig-add-eye-triggers':
      return self.send(walk_upgrade.add_eye_triggers(data),'application/octet-stream')
-    return self.send(json.dumps(native_walk.inspect(data)).encode())
+    info=native_walk.inspect(data);info['validation']=rig_validation.safe_puppet(data,info)
+    return self.send(json.dumps(info).encode())
    except (OSError,ValueError,zipfile.BadZipFile,struct.error) as e:return self.send(json.dumps({'error':str(e)}).encode(),status=400)
-  if urlsplit(self.path).path in ('/rig-master-install','/rig-export-stored','/rig-preview','/psd-preview'):
+  if urlsplit(self.path).path in ('/rig-master-install','/rig-export-stored','/rig-preview','/psd-preview','/rig-source-check','/rig-preflight'):
    if self.headers.get('X-Neo')!='studio' or self.headers.get('Origin')!='http://'+self.headers.get('Host',''):return self.send_error(403)
    try:
     n=int(self.headers.get('Content-Length','0'))
@@ -247,6 +254,8 @@ class Page(h.BaseHTTPRequestHandler):
       hidden=bool(rec['record'][18+6*len(rec['channels'])+10]&2)
       report('[layer]',label,rec['name'],'bounds=',rec['bounds'],'alpha=',alpha,'hidden=',hidden)
     report('[input]',self.path,'bytes=',len(data),'sha256=',hashlib.sha256(data).hexdigest())
+    if self.path=='/rig-source-check':
+     return self.send(json.dumps(rig_validation.inspect_psd(data)).encode())
     if self.path=='/psd-preview':
      layers('source',data)
      report('[preview] resting pose; alternative mouth/blink layers excluded')
@@ -283,6 +292,14 @@ class Page(h.BaseHTTPRequestHandler):
     walk_enabled=walk_mode in ('front-experimental','jet-experimental')
     if walk_enabled:
      result=walk_upgrade.upgrade(result,report,jet_style=walk_mode=='jet-experimental')
+    validation=rig_validation.safe_puppet(result)
+    report('[preflight]',validation['status'],validation['counts'],'Director actions=',validation.get('director_actions',[]))
+    for finding in rig_validation.summary(validation,8)['issues']:
+     report('[preflight]',finding['severity'],finding['message'])
+    if self.path=='/rig-preflight':
+     return self.send(json.dumps(validation).encode())
+    self.validation=validation
+    if validation['blocking']:raise ValueError('Rig validation blocked export; review the preflight report')
     report('[success] puppet bytes=',len(result),'experimental native Walk added' if walk_enabled else 'native geometry remapped' if preserve and not puppet_export.compatible_layout(original,fitted) else 'native rig archive entries preserved')
     return self.send(result,'application/octet-stream')
    except (ValueError,zipfile.BadZipFile,RuntimeError,OSError,struct.error) as e:

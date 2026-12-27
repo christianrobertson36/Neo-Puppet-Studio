@@ -21,9 +21,9 @@
 <label>External or Studio-generated PSD<input id="art" type="file" accept=".psd"></label>
 <label id="fitLabel" hidden>Fit profile <select id="fit"><option value="preserve-seams">Preserve Original Proportions (smooth seams)</option><option value="preserve">Preserve Original Proportions (retarget rig)</option><option value="standard">Standard (fixed master bounds)</option><option value="proportional">Proportional</option><option value="anchored">Anchored</option><option value="shared">Shared (experimental)</option></select></label>
 <label id="walkOption" hidden><input id="enableWalk" style="display:inline;margin:0 8px 0 0" type="checkbox"> Jet-style Walk + eye triggers (experimental · separated limbs only)</label>
-<div class="row"><button id="raw" class="secondary">Preview source PSD</button><button id="fitted" class="secondary" hidden>Preview fitted PSD</button><button id="go" hidden>Export Rigged Puppet</button></div>
+<div class="row"><button id="raw" class="secondary">Preview source PSD</button><button id="sourceCheck" class="secondary">Check source PSD</button><button id="rigPreflight" class="secondary" hidden>Check fitted rig</button><button id="fitted" class="secondary" hidden>Preview fitted PSD</button><button id="go" hidden>Export Rigged Puppet</button></div>
 <div class="previews"><figure id="rawPanel" hidden><figcaption>Source · resting pose</figcaption><img id="rawImage" alt="Source PSD resting pose"></figure><figure id="fittedPanel" hidden><figcaption>Fitted · resting pose</figcaption><img id="fittedImage" alt="Fitted PSD resting pose"></figure></div>
-<p>Previews show artwork, not Adobe motion. Preserve Original Proportions keeps the source artwork intact and remaps the native attachment coordinates. Smooth seams adds a narrow hidden overlap at shoulders and waist. Test movement and lip-sync in Adobe; Standard remains available as a fallback.</p>
+<section id="validationPanel" hidden><h3>Rig preflight</h3><p id="validationStatus" role="status"></p><pre id="validationReport" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section><p>Previews show artwork, not Adobe motion. Preserve Original Proportions keeps the source artwork intact and remaps the native attachment coordinates. Smooth seams adds a narrow hidden overlap at shoulders and waist. Test movement and lip-sync in Adobe; Standard remains available as a fallback.</p>
 </fieldset>
 <p id="status" role="status"></p>
 <fieldset id="nativeWalk"><legend>Existing Adobe puppet · check and add triggers</legend>
@@ -44,28 +44,50 @@
 <fieldset><legend>Conversion diagnostics</legend><div class="row"><button id="copy" class="secondary">Copy log</button><button id="clear" class="secondary">Clear</button><span id="copyStatus" role="status"></span></div><label for="log">Source, master and fitted layer bounds, alpha and conversion results</label><textarea id="log" rows="13" readonly></textarea></fieldset>
 <script>
 const el=id=>document.getElementById(id),msg=el('status'),log=el('log');
-const buttons=['install','raw','fitted','go'];
+const buttons=['install','raw','fitted','go','sourceCheck','rigPreflight'];
 let ready=false;
 function append(s){log.value+=(log.value?'\n':'')+s;log.scrollTop=log.scrollHeight}
 function busy(on){for(const id of buttons)el(id).disabled=on;el('art').disabled=on;el('fit').disabled=on;el('master').disabled=on;el('enableWalk').disabled=on}
-async function refresh(){const r=await fetch('/rig-master-status');if(!r.ok)throw Error('Cannot check master');const s=await r.json();ready=s.ready;el('setup').hidden=ready;for(const id of ['fitLabel','fitted','go','walkOption'])el(id).hidden=!ready;msg.textContent=ready?'Master checksum: '+s.sha256:'Select your approved master once, or preview an external PSD.'}
+async function refresh(){const r=await fetch('/rig-master-status');if(!r.ok)throw Error('Cannot check master');const s=await r.json();ready=s.ready;el('setup').hidden=ready;for(const id of ['fitLabel','fitted','go','walkOption','rigPreflight'])el(id).hidden=!ready;msg.textContent=ready?'Master checksum: '+s.sha256:'Select your approved master once, or preview an external PSD.'}
 async function send(path,file){
  append('\n'+path+' · '+file.name+' · '+new Date().toLocaleString());
- const r=await fetch(path,{method:'POST',headers:{'X-Neo':'studio','Content-Type':'application/octet-stream','X-Neo-Fit':el('fit').value,'X-Neo-Walk':el('enableWalk').checked&&path==='/rig-export-stored'?'jet-experimental':'off'},body:file});
+ const r=await fetch(path,{method:'POST',headers:{'X-Neo':'studio','Content-Type':'application/octet-stream','X-Neo-Fit':el('fit').value,'X-Neo-Walk':el('enableWalk').checked&&['/rig-export-stored','/rig-preflight'].includes(path)?'jet-experimental':'off'},body:file});
  const header=r.headers.get('X-Neo-Conversion-Log');if(header){try{append(JSON.parse(header).join('\n'))}catch{append(header)}}
+ const audit=r.headers.get('X-Neo-Validation');if(audit){try{showValidation(JSON.parse(audit))}catch{append('[preflight] Could not decode report')}}
  if(!r.ok)throw Error((await r.text()).replace(/<[^>]*>/g,' ').trim().slice(0,1500)||'HTTP '+r.status);
  return r
 }
 async function operation(fn){busy(true);msg.textContent='Working…';try{await fn()}catch(e){msg.textContent=e.message;append('[error] '+e.message)}finally{busy(false)}}
 el('install').onclick=()=>operation(async()=>{const f=el('master').files[0];if(!f)throw Error('Select your master puppet.');await send('/rig-master-install',f);await refresh()});
 function file(){const f=el('art').files[0];if(!f)throw Error('Select character PSD.');return f}
+function validationText(data){
+ const counts=data.counts||{},lines=[
+  (data.status==='blocked'?'Blocked':data.status==='review'?'Review recommended':'Structurally ready for review')+' · '+(counts.error||0)+' errors · '+(counts.warning||0)+' warnings · '+(counts.info||0)+' notes',
+  ...((data.issues||[]).map(f=>f.severity.toUpperCase()+' — '+f.message))
+ ];
+ if(data.seams&&Object.keys(data.seams).length)lines.push('Seam solid-pixel overlap: '+Object.entries(data.seams).map(([name,s])=>name+' '+s.solid_overlap_pixels+'px ('+Math.round(s.overlap_fraction*100)+'%)').join(' | '));
+ if(data.joints&&Object.keys(data.joints).length)lines.push('Joint positions (PSD estimates): '+Object.entries(data.joints).map(([name,points])=>name+' '+Object.entries(points).map(([k,v])=>k.replace('__user_origin','origin')+' '+v.xy.join(',')+(v.near_limb_alpha?'':' off alpha')).join('; ')).join(' | '));
+ if(data.director_actions?.length)lines.push('Director rig actions: '+data.director_actions.join(', '));
+ if(data.more)lines.push(data.more+' more finding(s). Choose Check fitted rig for the full report.');
+ lines.push(data.note||'Adobe playback is not verified.');
+ return lines.join('\n')
+}
+function showValidation(data){
+ el('validationPanel').hidden=false;
+ el('validationStatus').textContent=data.kind==='psd'?'Source artwork check':'Fitted/native puppet check';
+ el('validationReport').textContent=validationText(data);
+ append('[preflight] '+el('validationReport').textContent);
+}
+function resetValidation(){el('validationPanel').hidden=true;el('validationReport').textContent=''}
 function resetPreview(id){const img=el(id+'Image');if(img.src.startsWith('blob:'))URL.revokeObjectURL(img.src);img.removeAttribute('src');el(id+'Panel').hidden=true}
 function show(id,blob){resetPreview(id);el(id+'Image').src=URL.createObjectURL(blob);el(id+'Panel').hidden=false}
-el('art').onchange=()=>{resetPreview('raw');resetPreview('fitted');log.value='';};
-el('fit').onchange=()=>resetPreview('fitted');
+el('art').onchange=()=>{resetPreview('raw');resetPreview('fitted');resetValidation();log.value='';};
+el('fit').onchange=()=>{resetPreview('fitted');resetValidation()};el('enableWalk').onchange=resetValidation;
 el('raw').onclick=()=>operation(async()=>{show('raw',await (await send('/psd-preview',file())).blob());msg.textContent='Source preview ready.'});
 el('fitted').onclick=()=>operation(async()=>{show('fitted',await (await send('/rig-preview',file())).blob());msg.textContent='Fitted preview ready. Compare it with the source.'});
-el('go').onclick=()=>operation(async()=>{const f=file(),r=await send('/rig-export-stored',f);const url=URL.createObjectURL(await r.blob());const a=document.createElement('a');a.href=url;a.download=f.name.replace(/\.psd$/i,'')+(el('enableWalk').checked?'-jet-style-walk.puppet':el('fit').value==='preserve-seams'?'-seamless.puppet':el('fit').value==='preserve'?'-retargeted.puppet':'-rigged.puppet');a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);msg.textContent=el('enableWalk').checked?'Experimental Jet-style export. Test arrow keys in Adobe; B/N eye triggers only if confirmed in the conversion log.':'Exported. Import as a new puppet in Adobe to test movement.'});
+el('sourceCheck').onclick=()=>operation(async()=>{showValidation(await (await send('/rig-source-check',file())).json());msg.textContent='Source check ready; no artwork changed.'});
+el('rigPreflight').onclick=()=>operation(async()=>{showValidation(await (await send('/rig-preflight',file())).json());msg.textContent='Fitted rig check ready; no file saved.'});
+el('go').onclick=()=>operation(async()=>{const f=file(),r=await send('/rig-export-stored',f);const url=URL.createObjectURL(await r.blob());const a=document.createElement('a');a.href=url;a.download=f.name.replace(/\.psd$/i,'')+(el('enableWalk').checked?'-jet-style-walk.puppet':el('fit').value==='preserve-seams'?'-seamless.puppet':el('fit').value==='preserve'?'-retargeted.puppet':'-rigged.puppet');a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);msg.textContent=el('enableWalk').checked?'Experimental Jet-style export. Test arrow keys in Adobe; B/N eye triggers only if confirmed in the conversion log.':'Exported. Import as a new puppet in Adobe to test movement.';if(!el('validationPanel').hidden)msg.textContent+=' Check the preflight report.'});
 el('clear').onclick=()=>{log.value='';el('copyStatus').textContent=''};
 el('copy').onclick=async()=>{try{if(navigator.clipboard&&window.isSecureContext)await navigator.clipboard.writeText(log.value);else{log.focus();log.select();if(!document.execCommand('copy'))throw Error('Copy unavailable')}el('copyStatus').textContent='Copied'}catch{log.focus();log.select();el('copyStatus').textContent='Press Ctrl+C to copy selected log.'}};
 async function checkWalk(file){
@@ -85,7 +107,8 @@ async function checkWalk(file){
    'Unresolved trigger references: '+((data.unresolved_trigger_references||[]).join(', ')||'None detected'),
    'Additional leg tags to review: '+(data.missing_leg_tags.join(', ')||'None detected'),
    'Body view groups with both legs: '+(data.view_groups.filter(v=>v.has_both_leg_layers).map(v=>v.name).join(', ')||'None'),
-   data.note
+   data.note,
+   ...(data.validation?['',validationText(data.validation)]:[])
   ].join('\n');append(report.textContent);
  }catch(e){report.textContent=e.message}finally{el('checkInstalledWalk').disabled=el('checkWalkFile').disabled=el('addEyes').disabled=el('gentleWalk').disabled=false}
 }
