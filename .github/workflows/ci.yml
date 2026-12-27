@@ -12,9 +12,12 @@ jobs:
         run: docker compose up -d --build --wait
       - name: Run unit tests in isolated studio image
         run: docker compose run --rm --no-deps -v "$PWD/tests:/app/tests:ro" studio python -m unittest discover -s tests -v
+      - name: Test Director JavaScript
+        run: |
+          for test in tests/test_director_*.js; do node "$test" || exit 1; done
       - name: Check HTTP routes
         run: |
-          for route in / /director /christmas /characters /library /available-cast /recordings /recordings-list /builder /rig-export /rig-master-status /rig-walk-status /character-views; do
+          for route in / /director /director-recording.js /director-motion.js /director-views.js /director-poses.js /director-timeline.js /christmas /characters /library /available-cast /recordings /recordings-list /builder /rig-export /rig-master-status /rig-walk-status /character-views; do
             curl --fail --silent --show-error "http://127.0.0.1:31048$route" -o /dev/null
           done
       - name: Show logs

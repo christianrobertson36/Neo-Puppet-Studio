@@ -1,0 +1,15 @@
+const assert=require('node:assert/strict');
+const R=require('../templates/director-recording.js');
+const s=R.session();
+assert(s.begin());assert(!s.begin());assert(s.started());assert(s.busy);
+assert(s.stop('Tab hidden'));assert(!s.stop());assert.equal(s.reason,'Tab hidden');
+s.reset();assert(s.begin());assert(s.stop('Cancelled before audio ready'));assert(!s.started());assert(!s.begin());s.reset();
+assert(s.begin());assert(s.started());s.fail('Encoder crashed');assert.equal(s.state,'stopping');assert.equal(s.reason,'Encoder crashed');s.reset();assert(!s.busy);
+assert.equal(R.encoder(true,m=>m.includes('vp8')),'video/webm;codecs=vp8,opus');
+assert.equal(R.encoder(false,m=>m.includes('vp8')),'video/webm;codecs=vp8');
+assert.equal(R.encoder(true,()=>false),null);
+let t=R.takeInfo({size:1024,type:'video/mp4',name:'A film / test',id:'123',partial:true});
+assert.equal(t.file,'A_film___test_partial.mp4');assert.equal(t.path,'Exports/123_A_film___test_partial.mp4');assert(t.canSave);
+assert(!R.takeInfo({size:R.LIMIT+1,type:'video/webm',name:'Demo',id:'123'}).canSave);
+assert.throws(()=>R.takeInfo({size:0}),/No frames/);
+console.log('Recording session: duplicate starts, cancellation, failure, codec fallback, partial names and upload limit passed');
