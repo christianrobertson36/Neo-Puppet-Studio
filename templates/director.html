@@ -257,7 +257,7 @@ song.addEventListener('seeked',()=>{if(timeline){at=song.currentTime;tickCut()}}
 
 let items=[],selected=-1,dySid=0,dragSet=null,roomCache
 const panel=q('setPanel'),pick=q('pick'),sel=()=>items[selected]
-const motionNames={...NeoPoses.names,idle:"Idle",walk:"Walk in place (preview)","wave-left":"Raise / wave left arm","wave-right":"Raise / wave right arm"};
+const motionNames={...NeoPoses.names,guitar:"Guitar performance (experimental)",idle:"Idle",walk:"Walk in place (preview)","wave-left":"Raise / wave left arm","wave-right":"Raise / wave right arm"};
 const liveMotion=new Map(),liveViews=new Map();
 function sceneTime(){return Math.max(0,clock-base(shot))}
 function viewedRig(a){
@@ -423,13 +423,14 @@ function paintSet(front){
   }
   if(rig.motion){
    g.save();g.translate(-W/2,-H/2);g.scale(W/w,H/h);
-   motionResult=NeoMotion.draw(g,rig,cue.action,cue.time,cue);g.restore();
+   motionResult=NeoMotion.draw(g,rig,cue.action,cue.time,{...cue,energy:beat});g.restore();
   }
  }
  if(!motionResult)g.drawImage(rig?.im||a.im,u,v,w,h,-W/2,-H/2,W,H);
  if(rig&&a.tile<0){
   const overlay=name=>{const p=rig.patches[name];if(!p)return;const [x,y,pw,ph]=p.at;
-   g.drawImage(rig.face,...p.source,-W/2+x*W/w,-H/2+(y+(motionResult?.bob||0))*H/h,pw*W/w,ph*H/h)};
+   if(motionResult?.upper){g.save();g.translate(-W/2,-H/2);g.scale(W/w,H/h);NeoMotion.upperTransform(g,motionResult.upper);g.drawImage(rig.face,...p.source,x,y,pw,ph);g.restore()}
+   else g.drawImage(rig.face,...p.source,-W/2+x*W/w,-H/2+(y+(motionResult?.bob||0))*H/h,pw*W/w,ph*H/h)};
   // Director's existing amplitude/spectral heuristic, not Adobe phoneme recognition.
   const mouthPose=actorMouth(a);const mouthName=P.chooseMouth(mouthPose,rig.patches);if(a.rigVoice!==false&&mouthName)overlay(mouthName);
   if(a.rigBlink!==false&&((phase/5+items.indexOf(a)*.73)%4.2)<.13){overlay('left blink');overlay('right blink')}

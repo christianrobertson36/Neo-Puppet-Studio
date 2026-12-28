@@ -214,3 +214,18 @@ gesture-free to reduce collisions. It never invents a missing view or walk rig.
 Build & export opens the existing project audit before recording, using the same
 editable scenes, soundtrack and browser encoder. Review timing and visual
 quality; untimed lyrics are estimates, and audio-driven mouth shapes are heuristic.
+
+### Experimental guitar performance
+
+A reviewed Director rig with separate left/right leg layers, both authored
+shoulder/elbow/wrist chains, a single static upper-body layer, and reachable
+instrument targets exposes **Guitar performance (experimental)** in Layers /
+Actions. Use the three-quarter Licensing Boss walk-ready rig. Set the Guitar
+action at the playhead, or apply the guitar sequence / G keyboard trigger.
+Existing attached guitar pose artwork retains priority. The fallback native
+performance uses the Sid technique of keeping the feet planted, pivoting the
+upper body, and animating separate arms around a procedural guitar prop. Facial
+patches follow the upper-body transform. Strumming is timed, with subtle audio
+energy-driven sway; it does not analyse chords or play guitar audio. The
+rest-pose hands are not a true grip and elbows and shoulders can show seams;
+prepared guitar-holding artwork would improve realism. Adobe export is unchanged.

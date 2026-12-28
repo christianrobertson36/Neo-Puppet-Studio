@@ -35,3 +35,25 @@ assert.equal(cueAt(cue,4,['idle']).action,'idle');
 const travel=[{t:0,duration:5,dx:200,rig:'r',direction:1}];
 assert.equal(travelAction(travelAt(travel,3,cue),cue,3,actions(['walk'],poses),'r').action,'sit');
 console.log('Gesture checks: exact arm lengths, reachable point, wave return, pose validation, foot anchor and travel interruption passed');
+const M=require('../templates/director-motion.js');
+const motion={actions:['idle','wave-left','wave-right'],parts:[...arms,
+ {name:'right leg',pivot:[324,844],joint:[245,1094],end:[225,1279]},
+ {name:'left leg',pivot:[474,842],joint:[475,1062],end:[477,1245]},
+ {name:'static'}]};
+const guitar=M.guitarLayout(motion);assert.ok(guitar);assert.ok(M.gestureActions(motion).includes('guitar'));
+const frames=[0,.13,.26,.5,1,2].map(t=>M.performanceFrame(guitar,t,.5));
+for(const f of frames){
+ for(const [p,pose] of [[guitar.right,f.right],[guitar.left,f.left]]){
+  near(d(p.pivot,p.joint),d(p.pivot,pose.joint));
+  near(d(p.joint,p.end),d(pose.joint,pose.end));
+  near(d(M.armVertex(p.end,p,pose),pose.end),0);
+ }
+ assert.ok(Math.abs(f.upper.angle)<.05);
+ assert.deepEqual(f.upper.pivot,guitar.pivot);
+}
+assert.ok(frames.some(f=>d(f.right.end,frames[0].right.end)>5));
+assert.ok(frames.every(f=>d(f.left.end,frames[0].left.end)<1e-6));
+assert.deepEqual(M.performanceFrame(guitar,.5,.5),M.performanceFrame(guitar,.5,.5));
+assert.equal(M.guitarLayout({parts:arms}),null);
+assert.equal(M.guitarLayout({...motion,parts:motion.parts.filter(p=>p.name!=='left leg')}),null);
+console.log('Guitar performance: eligibility, exact joint lengths, steady fret wrist, strum motion and deterministic body pivot passed');

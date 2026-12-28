@@ -90,12 +90,83 @@ function armVertex(v,p,pose){
  const b=add(rotate(v,p.joint,pose.lower),sub(pose.joint,p.joint));
  const axis=sub(p.end,p.pivot),len=Math.hypot(...axis)||1;
  const rel=sub(v,p.joint),along=(rel[0]*axis[0]+rel[1]*axis[1])/len;
- const blend=Math.max(6,dist(p.pivot,p.joint)*.15);
- return mix(a,b,smooth((along+blend)/(2*blend)));
+ const blend=Math.max(6,dist(p.pivot,p.joint)*(pose.performance?.38:.15));
+ const point=mix(a,b,smooth((along+blend)/(2*blend)));
+ if(!Number.isFinite(pose.wrist))return point;
+ const fore=sub(p.end,p.joint),foreLen=Math.hypot(...fore)||1,relW=sub(v,p.end),past=(fore[0]*relW[0]+fore[1]*relW[1])/foreLen;
+ return rotate(point,pose.end,pose.wrist*smooth(past/Math.max(6,foreLen*.22)));
+}
+// Sid-style performance: grounded legs, subtle upper-body pivot and an instrument
+// with two IK-driven arms. Only rigs with authored shoulders, elbows, wrists and hips
+// are eligible; the instrument is original procedural artwork, not a baked pose.
+function guitarLayout(motion){
+ const parts=motion?.parts||[],arm=n=>parts.find(p=>p.name===n&&p.pivot&&p.joint&&p.end),right=arm('right arm'),left=arm('left arm'),hips=['right leg','left leg'].map(n=>parts.find(p=>p.name===n&&p.pivot));
+ if(!right||!left||hips.some(p=>!p)||parts.filter(p=>p.name==='static').length!==1)return null;
+ if([right,left,...hips].some(p=>!Array.isArray(p.pivot)||p.pivot.length!==2||!p.pivot.every(Number.isFinite))||[right,left].some(p=>[p.joint,p.end].some(q=>!Array.isArray(q)||q.length!==2||!q.every(Number.isFinite))))return null;
+ const span=left.pivot[0]-right.pivot[0],height=(hips[0].pivot[1]+hips[1].pivot[1])/2-(right.pivot[1]+left.pivot[1])/2;
+ if(span<20||height<30||[right,left].some(p=>dist(p.pivot,p.joint)<10||dist(p.joint,p.end)<10))return null;
+ const pivot=[(hips[0].pivot[0]+hips[1].pivot[0])/2,(hips[0].pivot[1]+hips[1].pivot[1])/2];
+ const body=[right.pivot[0]+span*.67,pivot[1]-height*.17],scale=span*.68,turn=-.15;
+ // A hand extends beyond the wrist. Reach targets are wrist positions, not hand tips.
+ const fret=[body[0]+scale*1.42,body[1]-scale*.25];
+ const strum=[body[0]-scale*.58,body[1]-scale*.30];
+ const reachable=(p,q)=>dist(p.pivot,q)<dist(p.pivot,p.joint)+dist(p.joint,p.end)-4;
+ if(!reachable(right,strum)||!reachable(left,fret))return null;
+ return {right,left,pivot,body,scale,turn,strum,fret};
+}
+function reachArm(p,target){
+ const a=dist(p.pivot,p.joint),b=dist(p.joint,p.end),dir=angle(p.pivot,target);
+ const d=clamp(dist(p.pivot,target),Math.abs(a-b)+.001,a+b-.001);
+ const restCross=(p.joint[0]-p.pivot[0])*(p.end[1]-p.pivot[1])-(p.joint[1]-p.pivot[1])*(p.end[0]-p.pivot[0]);
+ const bend=restCross<-.01?1:-1;
+ const ar=dir+bend*Math.acos(clamp((a*a+d*d-b*b)/(2*a*d),-1,1));
+ const joint=[p.pivot[0]+a*Math.cos(ar),p.pivot[1]+a*Math.sin(ar)],end=[p.pivot[0]+d*Math.cos(dir),p.pivot[1]+d*Math.sin(dir)];
+ return {joint,end,upper:ar-angle(p.pivot,p.joint),lower:angle(joint,end)-angle(p.joint,p.end)};
+}
+function performanceFrame(layout,t,energy=0){
+ const e=clamp(Number.isFinite(energy)?energy:0,0,1),s=layout.scale;
+ // Phase uses film time, so seeking and export are deterministic.
+ const angle=.018*Math.sin(t*2.5)+.007*Math.sin(t*4.4)+.011*e*Math.sin(t*3.1);
+ const lift=-s*.012*(1+Math.sin(t*3.4))*e;
+ const target=[layout.strum[0]+s*.045*Math.sin(t*12),layout.strum[1]+s*.14*Math.sin(t*12+.8)];
+ return {upper:{pivot:layout.pivot,angle,lift},right:{...reachArm(layout.right,target),performance:true},left:{...reachArm(layout.left,layout.fret),wrist:-.52,performance:true}};
+}
+function upperTransform(g,u){g.translate(u.pivot[0],u.pivot[1]+u.lift);g.rotate(u.angle);g.translate(-u.pivot[0],-u.pivot[1]);}
+function instrument(g,layout){
+ const {body,scale,turn}=layout;
+ g.save();g.lineCap='round';g.strokeStyle='#272522';g.lineWidth=scale*.13;g.beginPath();g.moveTo(layout.left.pivot[0]-scale*.12,layout.left.pivot[1]-scale*.16);g.lineTo(body[0]-scale*.42,body[1]+scale*.17);g.stroke();g.restore();
+ g.save();g.translate(...body);g.rotate(turn);g.scale(scale,scale);
+ // Original electric-guitar prop, with dimensional shading and hardware.
+ const bodyGrad=g.createLinearGradient(-1,-1,.8,1);bodyGrad.addColorStop(0,'#f9aa49');bodyGrad.addColorStop(.35,'#b23d24');bodyGrad.addColorStop(1,'#48211d');
+ g.fillStyle='#472b20';g.strokeStyle='#220e0a';g.lineWidth=.045;
+ g.beginPath();g.moveTo(.65,-.20);g.lineTo(2.28,-.13);g.lineTo(2.28,.13);g.lineTo(.65,.20);g.closePath();g.fill();g.stroke();
+ g.fillStyle='#94714a';g.beginPath();g.moveTo(2.2,-.17);g.lineTo(2.67,-.21);g.lineTo(2.75,.12);g.lineTo(2.24,.17);g.closePath();g.fill();g.stroke();
+ g.beginPath();g.moveTo(.72,-.22);g.bezierCurveTo(.36,-.26,.23,-.87,-.17,-.77);g.bezierCurveTo(-.58,-.68,-1.05,-.76,-1.12,-.13);g.bezierCurveTo(-1.18,.64,-.58,1.03,.00,.79);g.bezierCurveTo(.54,.61,.29,.37,.72,.22);g.closePath();g.fillStyle=bodyGrad;g.fill();g.stroke();
+ g.beginPath();g.moveTo(.65,-.16);g.bezierCurveTo(.08,-.53,-.19,-.35,-.39,-.02);g.bezierCurveTo(-.42,.38,.03,.55,.38,.31);g.lineTo(.65,.15);g.closePath();g.fillStyle='#f2deba';g.fill();
+ g.fillStyle='#2b2523';for(const x of [-.23,.18])g.fillRect(x,-.19,.12,.38);
+ g.fillStyle='#d2cbc2';g.fillRect(-.49,-.23,.13,.46);
+ g.lineWidth=.012;g.strokeStyle='#c4b8a1';for(let i=0;i<12;i++){const x=.73+i*.126;g.beginPath();g.moveTo(x,-.13);g.lineTo(x,.13);g.stroke();}
+ for(let i=0;i<6;i++){const y=-.11+i*.044;g.beginPath();g.moveTo(-.43,y);g.lineTo(2.46,y*.65);g.stroke();}
+ for(let i=0;i<3;i++){g.fillStyle='#d5d0ca';g.beginPath();g.arc(2.31+i*.14,-.21,.045,0,2*Math.PI);g.fill();g.beginPath();g.arc(2.31+i*.14,.19,.045,0,2*Math.PI);g.fill();}
+ for(const [x,y] of [[-.38,.48],[-.18,.58],[.03,.53]]){g.fillStyle='#292321';g.beginPath();g.arc(x,y,.057,0,2*Math.PI);g.fill();g.strokeStyle='#e2be85';g.stroke();}
+ g.restore();
+}
+function drawPerformance(g,rig,t,options){
+ const motion=rig.motion,layout=guitarLayout(motion);if(!Number.isFinite(t)||!layout||!layout.right.sprite||!layout.left.sprite)return false;
+ const frame=performanceFrame(layout,t,options.energy);
+ const sprite=p=>{const [u,v,w,h]=p.source,[x,y]=p.at;g.drawImage(motion.im,u,v,w,h,x,y,w,h);};
+ // Feet and trousers never enter the upper-body transform.
+ for(const p of motion.parts)if(p.name.endsWith('leg'))sprite(p);
+ g.save();upperTransform(g,frame.upper);
+ for(const p of motion.parts)if(p.name==='static')sprite(p);
+ instrument(g,layout);
+ drawArm(g,layout.left,frame.left);drawArm(g,layout.right,frame.right);
+ g.restore();return {bob:0,upper:frame.upper};
 }
 function gestureActions(motion){
  const result=new Set(motion?.actions||[]);
  for(const p of motion?.parts||[])if(p.name.endsWith('arm')&&p.pivot&&p.joint&&p.end&&dist(p.pivot,p.joint)>2&&dist(p.joint,p.end)>2)result.add('point-'+p.name.split(' ')[0]);
+ if(guitarLayout(motion))result.add('guitar');
  return [...result];
 }
 // Adjacent anti-aliased triangle clips otherwise leave translucent hairline cracks.
@@ -141,14 +212,15 @@ function drawLeg(g,im,p,pose){
 function drawArm(g,p,pose){
  const [, ,w,h]=p.source,[x,y]=p.at;
  if(!p.sprite)return;
- const xs=[0,w/4,w/2,3*w/4,w],ys=Array.from({length:13},(_,i)=>h*i/12);
+ const cols=pose.performance?3:4,rows=pose.performance?10:12;
+ const xs=Array.from({length:cols+1},(_,i)=>w*i/cols),ys=Array.from({length:rows+1},(_,i)=>h*i/rows);
  for(let j=0;j<ys.length-1;j++)for(let i=0;i<xs.length-1;i++){
   const a=[xs[i],ys[j]],b=[xs[i+1],ys[j]],c=[xs[i+1],ys[j+1]],d=[xs[i],ys[j+1]];
   for(const tri of [[a,b,c],[a,c,d]])triangle(g,p.sprite,tri,tri.map(v=>armVertex(add(v,[x,y]),p,pose)));
  }
 }
 function draw(g,rig,action,t,options={}){
- const motion=rig.motion;if(!motion||!motion.actions.includes(action)||action==='idle'||(action.startsWith('wave-')&&t>=2.1))return false;
+ const motion=rig.motion;if(action==='guitar')return drawPerformance(g,rig,t,options);if(!motion||!motion.actions.includes(action)||action==='idle'||(action.startsWith('wave-')&&t>=2.1))return false;
  // Whole-body transform is shared with facial overlays; only limbs deform.
  const walk=action==='walk',gait=walk?gaitFrame(motion.parts,rig.height,t,options):null;
  const strength=gait?.strength??1;if(walk&&strength<=.0001)return false;
@@ -223,6 +295,6 @@ function travelAction(state,cues,time,allowed,rigId){
  if((cues||[]).some(c=>c&&Number.isFinite(c.t)&&c.t>=last.end-1e-5&&c.t<=time))return ordinary;
  return {action:'idle',time:0};
 }
-const api={cueAt,meshClip,gaitTarget,gaitFrame,legPose,legVertex,armPose,armVertex,gestureActions,draw,strideSpeed,travelAt,travelAction,travelDuration,travelDistanceTime,travelIntegral};
+const api={cueAt,meshClip,gaitTarget,gaitFrame,legPose,legVertex,armPose,armVertex,gestureActions,draw,strideSpeed,travelAt,travelAction,travelDuration,travelDistanceTime,travelIntegral,guitarLayout,reachArm,performanceFrame,upperTransform};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.NeoMotion=api;
 })(typeof window==='undefined'?globalThis:window);
