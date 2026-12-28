@@ -3,6 +3,7 @@ import native_walk
 import rig_validation
 import face_slots
 import director_puppets
+import director_bundle
 import walk_upgrade
 from character_views import CharacterViews
 import puppet_export
@@ -110,13 +111,14 @@ gallery=b'<!doctype html><meta charset=utf-8><meta name=viewport content="width=
 class Page(h.BaseHTTPRequestHandler):
  def log_message(self,fmt,*args):
   if self.path.startswith(('/rig-','/psd-preview','/prepare/')):print('[studio] '+(fmt%args),flush=True)
- def send(self,data,mime='application/json',status=200):
+ def send(self,data,mime='application/json',status=200,filename=None):
   size=data.stat().st_size if isinstance(data,Path) else len(data)
   self.send_response(status)
   self.send_header('Cache-Control','no-store')
   self.send_header('X-Content-Type-Options','nosniff')
   self.send_header('Cross-Origin-Resource-Policy','same-origin')
   self.send_header('Content-Type',mime)
+  if filename:self.send_header('Content-Disposition','attachment; filename="'+filename+'"')
   self.send_header('Content-Length',str(size))
   if getattr(self,'conversion_log',None):
    lines=self.conversion_log
@@ -178,6 +180,17 @@ class Page(h.BaseHTTPRequestHandler):
    if not re.fullmatch(r'pose_[0-9]+_\.png',name) or sub!='NeoPuppet':return self.send_error(400)
    try:return self.send(comfy_client.image(name,sub),'image/png')
    except Exception:return self.send_error(502,'Image unavailable')
+  if path=='/project-bundle':
+   try:
+    project=parse_qs(urlsplit(self.path).query).get('project',[''])[0]
+    director_bundle.safe_path(project,director_bundle.PROJECT)
+    with tempfile.TemporaryDirectory(prefix='neo-bundle-',dir=work) as folder:
+     target=Path(folder)/'project.zip'
+     with lock:
+      if shutil.disk_usage(work).free<director_bundle.MAX_TOTAL+1_073_741_824:raise ValueError('Insufficient free disk space')
+      director_bundle.export_bundle(work,project,target)
+     return self.send(target,'application/zip',filename=Path(project).stem+'.neo-project.zip')
+   except (ValueError,OSError,KeyError,TypeError,AttributeError,zipfile.BadZipFile) as e:return self.send(json.dumps({'error':str(e)}).encode(),status=400)
   if path=='/recordings':return self.send(gallery,'text/html; charset=utf-8')
   if path=='/recordings-list':return self.send(videos())
   if path.startswith('/video/'):return stream(self,path[7:])
@@ -389,6 +402,20 @@ class Page(h.BaseHTTPRequestHandler):
     self.send_response(502);self.end_headers();self.wfile.write(b'Check n8n and input PNG / PSD');return
 
   if self.headers.get('X-Neo')!='studio' or self.headers.get('Origin')!='http://'+self.headers.get('Host',''):return self.send_error(403)
+  if self.path=='/project-bundle':
+   try:
+    n=int(self.headers.get('Content-Length','0'))
+    if not 0<n<=director_bundle.MAX_ARCHIVE or shutil.disk_usage(work).free<n+director_bundle.MAX_TOTAL+1_073_741_824:return self.send(json.dumps({'error':'Package too large or insufficient disk space'}).encode(),status=413)
+    with tempfile.TemporaryDirectory(prefix='neo-upload-',dir=work) as folder:
+     target=Path(folder)/'incoming.zip'
+     with target.open('wb') as out:
+      while n:
+       chunk=self.rfile.read(min(n,1_048_576))
+       if not chunk:raise ValueError('Incomplete project package')
+       out.write(chunk);n-=len(chunk)
+     with lock:result=director_bundle.import_bundle(work,target)
+    return self.send(json.dumps(result).encode())
+   except (ValueError,OSError,KeyError,TypeError,AttributeError,RuntimeError,zipfile.BadZipFile) as e:return self.send(json.dumps({'error':str(e)}).encode(),status=400)
   if self.path=='/manage-video':return manage(self)
   if not re.fullmatch(pattern,self.path):return self.send_error(400)
   f=work/self.path[1:]

@@ -42,7 +42,7 @@
 <dialog id=tledit><strong>Scene timeline</strong><p>Choose shots in order and set their lengths in seconds. With a soundtrack, the lengths scale to fill the track.</p><div id=rows></div><button id=tadd>＋ Shot</button> <button id=tdefault>Preset</button> <button id=tcancel>Cancel</button> <button id=tapply class=sel>Save timeline</button><p id=tinfo></p></dialog>
 <style>#hd #desk{background:#10161e;gap:5px;padding:6px 10px}#desk input,#desk select{color:white;background:#26313e;border:1px solid #455565;padding:5px;border-radius:5px;max-width:150px}#hd #desk button,#hd #desk label{padding:6px 9px}#hd #desk .go{background:#c1fa89;color:#14191f}#hd #desk #clockline{flex:1;max-width:none;min-width:180px;accent-color:#c1fa89}#hd #desk #trackrow{display:flex;align-items:center;gap:6px;width:100%;flex-wrap:wrap}#hd #desk #notice{color:#c1fa89;font-size:12px}#hd #desk #actions{display:flex;gap:5px;flex-wrap:wrap}#hd #desk #actions button{background-size:contain;background-repeat:no-repeat;padding-left:42px;height:38px}#hd #desk #actions button:hover{outline:1px solid #c1fa89}</style>
 <nav id=desk hidden>
-<input aria-label="Project name" id=projectName value="My video"><button id=saveProject class=go>Save project</button><select id=projects aria-label="Saved projects"></select><button id=openProject>Open</button>
+<input aria-label="Project name" id=projectName value="My video"><button id=saveProject class=go>Save project</button><select id=projects aria-label="Saved projects"></select><button id=openProject>Open</button> <button id=projectBundleDownload>Save &amp; download package</button> <label id=projectBundleLabel>Import project package<input id=projectBundleFile type=file accept=".zip,application/zip"></label>
 <label>＋ Pose sheet<input type=file hidden id=posesFile accept="image/png"></label><a href="/" target="_blank">Prepare Character</a><a href="/characters" target="_blank">Prepared files</a><button id=libraryButton>Asset library</button><button id=exportFilm>Export 1080p</button><button id=checkFilm>Check project</button><span id=notice>Connecting to TrueNAS…</span>
 <div id=actions hidden></div><details id=rigViewBuilder><summary>Build character view set</summary><div><input id=rigViewName aria-label="Character name" placeholder="Character name" maxlength=80><div id=rigViewRows></div><button id=rigViewSave>Save view set</button> <a href="/rig-export" target="_blank" rel="noopener">Prepare more views</a><small id=rigViewStatus></small></div></details><label id=rigImportLabel>＋ Adobe puppet<input id=rigImport hidden type=file accept=".puppet"></label><button id=rigRefresh>Refresh character library</button>
 <section id=productionActions style="width:100%"><label>Action sequence <select id=actionPreset><option value=greeting>Greeting</option><option value=point>Point and return</option><option value=walk>Walk and stop</option><option value=sit>Sit and stand</option><option value=guitar>Play guitar and stop</option></select></label> <button id=applyPreset>Set sequence at playhead</button> <button id=pairGreeting>Two-character greeting</button><details><summary>Keyboard triggers</summary><label>Key <input id=triggerKey maxlength=1 size=2 value=q></label> <select id=triggerAction aria-label="Trigger action"></select> <button id=triggerSave>Assign key</button> <button id=triggerReset>Reset keys</button> <label><input type=checkbox id=triggerRecord> Set cue instead of preview</label> <output id=triggerInfo></output></details></section>
@@ -934,12 +934,30 @@ for(let id of ['duplicate','newScene','earlier','later','dropScene'])q(id).oncli
  else{let to=i+(id==='earlier'?-1:1);if(!film[to])return;[film[i],film[to]]=[film[to],film[i]];i=to}
  switchShot(i)}
 async function serial(a){return {...a,scene:a.scene?await storeImage(a.scene):null,items:await Promise.all(a.items.map(async it=>({...it,im:await storeImage(it.im)})))}}
-async function saveFilm(){halt();rememberShot();note('Saving project…');try{
+async function saveFilm(){if(!readyDesk||recording.busy||playing||making||clipLoading||productionBusy){note('Pause and wait before saving');return null}halt();rememberShot();note('Saving project…');try{
  if(soundFile&&!soundPath){let p='Audio/'+uid()+'.bin';await put(p,soundFile);soundPath=p}
  let name=q('projectName').value,path='Projects/'+Date.now()+'_'+safeName(name)+'.json',shots=[];for(let a of film)shots.push(await serial(a))
- await put(path,JSON.stringify({name,shots,soundPath,mime:soundFile?.type,motion:q('bodyMotion').value,format:q('exportFormat').value,triggers:triggerMap,triggerRecord:q('triggerRecord').checked,lyricsDraft:readLyricDraft()}));refreshProjects();q('projects').value=path;buildLibrary();note('Saved to TrueNAS • '+name)
- }catch(e){note('Save failed • '+e.message)}}
-q('saveProject').onclick=saveFilm
+ await put(path,JSON.stringify({name,shots,soundPath,mime:soundFile?.type,motion:q('bodyMotion').value,format:q('exportFormat').value,triggers:triggerMap,triggerRecord:q('triggerRecord').checked,lyricsDraft:readLyricDraft()}));refreshProjects();q('projects').value=path;buildLibrary();note('Saved to TrueNAS • '+name);return path
+ }catch(e){note('Save failed • '+e.message);return null}}
+q('saveProject').onclick=saveFilm;
+q('projectBundleDownload').onclick=async()=>{
+ const path=await saveFilm();if(!path)return;
+ // The standard download is streamed by the app rather than held in browser memory.
+ const link=document.createElement('a');link.href='/project-bundle?'+new URLSearchParams({project:path});link.download=path.split('/').pop().replace(/\.json$/,'.neo-project.zip');link.click();
+ note('Project saved • package download requested');
+};
+q('projectBundleFile').onchange=async e=>{
+ const file=e.target.files[0];if(!file)return;
+ if(!canEditProduction()){e.target.value='';return note('Pause and wait before importing')}
+ productionBusy=true;note('Checking and importing project package…');
+ try{
+  if(file.size>310000000)throw Error('Project package exceeds 310 MB');
+  const r=await fetch('/project-bundle',{method:'POST',headers:{'X-Neo':'studio','Content-Type':'application/zip'},body:file});
+  const result=await r.json();if(!r.ok)throw Error(result.error||'Package import failed');
+  await refreshRigLibrary();refreshProjects();buildLibrary();q('projects').value=result.project;
+  note('Imported project • '+result.added+' new assets, '+result.reused+' reused • click Open version');
+ }catch(error){note('Package import failed • '+error.message)}finally{productionBusy=false;e.target.value=''}
+};
 q('openProject').onclick=async()=>{let path=q('projects').value;if(!path||!confirm('Open saved project? Unsaved changes will be lost.'))return;halt();try{let a=await getJSON(path)
  await refreshRigLibrary();for(let v of a.shots){if(v.scene)v.scene=await imageAt(v.scene);for(let it of v.items){it.im=await imageAt(it.im);if(it.rig)await loadRig(it.rig);for(const poses of Object.values(it.rigPoses||{}))for(const p of Object.values(NeoPoses.cleanPoses(poses,p=>files.includes(p))))await imageAt(p.image)}}
  await loadProjectAudio(a.shots);
@@ -1303,7 +1321,7 @@ let lib=tab('Assets','libraryButton actions rigImportLabel rigRefresh rigViewBui
 let music=tab('Audio','@hfile hvoc hsens productionAudio')
 let sens=document.createElement('label');sens.textContent='Sensitivity ';sens.append(by('hsens'));music.append(sens)
 tab('Timeline','filmTimelinePanel');tab('Lyrics','productionLyrics');tab('Script','productionScript');tab('Camera & keys','@camzoom @panX @panY putKey keys dropKey hframe')
-let proj=tab('Projects','projectName saveProject projects openProject setSave @setOpen')
+let proj=tab('Projects','projectName saveProject projects openProject projectBundleDownload projectBundleLabel setSave @setOpen')
 for(let a of desk.querySelectorAll('a'))lib.append(a)
 let play=row(desk,'rewind filmPlay clockline timeFilm exportFormatLabel checkFilm exportFilm','transport')
 desk.prepend(play);desk.append(by('notice'));by('trackrow').hidden=true

@@ -189,3 +189,14 @@ In Director, import a reviewed front-facing rig or a saved view set in Assets an
 **Preview scene plan** shows every section, clip start/end and total film length. Plain text is divided proportionally by phrase length and section breaks; it is an estimate, not a transcription or automatic alignment. Standard LRC timestamps, repeated timestamps, metadata and offsets are supported; timed blank lines mark silent gaps. LRC time is retained, with the chosen soundtrack length/outro defining the last boundary. Untimed and timed lines may not be mixed.
 
 **Create music video project** replaces the current edit only after confirmation, keeps the soundtrack/library, and reuses the current scene background. Intro/outro scenes have neutral mouths; timed lyric cues select the singer even if captions are hidden. Reuse of a view set prefers a populated mouth view, with optional alternation only between voice-ready variants. The existing Timeline allows editing lyric text, cue start/duration and clip duration, and scene/camera tools still work normally. Project versions store the generated scenes and lyrics-editor draft. New assets are not generated and audio is not transcribed. Review timings and mouth quality with the actual song before exporting. Existing saved projects remain compatible.
+
+## Portable Director projects
+
+In Director, save via **Projects → Save & download package**. The ZIP includes
+the current project, its referenced images, rigs, face/motion atlases, pose art,
+saved view sets and audio (not the original Adobe puppet or the entire library).
+Import via **Import project package**, then **Open version**. Identical assets
+are reused (display-name differences alone are allowed for matching rig/view
+manifests); conflicting assets are rejected without overwriting existing files.
+Packages are limited to 300 MB unpacked, with checksums and safe-path validation.
+This transfers editable Director projects, not Adobe-native rig behavior.
