@@ -22,7 +22,7 @@
 <select aria-label="Layer" id=pick></select><label>＋ Asset<input id=asset hidden type=file multiple accept="image/png,image/jpeg,image/webp"></label>
 <label>Scale <input type=range id=ps min=5 max=190></label><label>Rotate <input type=range id=pr min=-180 max=180></label>
 <select id=pfx aria-label="Movement"><option>Still</option><option>Bounce</option><option>Sway</option><option>Drift</option></select>
-<details id=rigPoseControls hidden><summary>Attach pose artwork</summary><label>Trigger <select id=rigPoseSlot aria-label="Pose trigger"></select></label> <label>Height % <input id=rigPoseHeight type=number min=25 max=150 step=5 value=65 aria-label="Pose height relative to standing character"></label> <input type=file accept="image/png" id=rigPoseFile aria-label="Transparent pose PNG"> <button id=rigPoseSave>Save pose</button> <button id=rigPoseUseLibrary>Use library poses</button> <img id=rigPoseThumb hidden width=48 height=62 style="object-fit:contain" alt="Saved pose preview"> <small id=rigPoseStatus></small><details id=rigPosePerformance hidden><summary>Prepared guitar movement</summary><label><input id=rigPoseAnimate type=checkbox> Animate this guitar pose</label><div style="display:flex;flex-wrap:wrap;gap:6px"><label>Hip x,y % <input id=rigPoseHip size=9 placeholder="48,63"></label><label>Neck x,y % <input id=rigPoseNeck size=9 placeholder="48,30"></label><label>Strum elbow x,y % <input id=rigPoseElbow size=9 placeholder="16,43"></label><label>Strum hand x,y % <input id=rigPoseHand size=9 placeholder="33,50"></label><label>Mouth x,y,w,h % (optional) <input id=rigPoseMouth size=18 placeholder="38,21,20,7"></label><label>Left eye % <input id=rigPoseLeftEye size=16 placeholder="optional"></label><label>Right eye % <input id=rigPoseRightEye size=16 placeholder="optional"></label></div><small>Coordinates are percentages of the cropped pose PNG, measured from its top-left. Calibrate only after checking the pose preview. Leave facial fields blank when not calibrated. Eye rectangles are x,y,w,h percentages.</small></details></details><span id=rigViewControls hidden><select id=rigView aria-label="Character view"></select> <button id=rigViewSet>Set view at playhead</button> <button id=rigViewClear>Clear view cues</button> <small id=rigViewInfo></small></span><span id=rigTravelControls hidden><label>Distance <input id=rigTravelDistance type=number min=20 max=1600 value=200 step=20 aria-label="Walk distance in stage pixels"></label> <label>Artwork faces <select id=rigFacing aria-label="Original artwork direction"><option value="1">Right</option><option value="-1">Left</option></select></label> <button id=rigWalkLeft>← Walk left</button> <button id=rigWalkRight>Walk right →</button> <select id=rigTravelList aria-label="Walking paths"><option value="">Walking paths</option></select> <button id=rigTravelRemove>Remove path</button> <small id=rigTravelInfo></small></span><span id=rigMotionControls hidden><select id=rigAction aria-label="Character action"></select> <button id=rigActionPreview>Preview action</button> <button id=rigActionSet>Set at playhead</button> <button id=rigActionClear>Clear action cues</button> <label><input id=rigMirror type=checkbox> Mirror view</label> <small id=rigActionInfo></small></span><label id=rigVoiceLabel hidden><input id=rigVoice type=checkbox> Audio-reactive mouth</label><label id=rigBlinkLabel hidden><input id=rigBlink type=checkbox> Auto blink</label><label id=rigIdleLabel hidden><input id=rigIdle type=checkbox> Auto idle movement</label><label><input id=pfront type=checkbox> In front of Sid</label><label><input id=psh type=checkbox> Shadow</label>
+<details id=rigPoseControls hidden><summary>Attach pose artwork</summary><label>Trigger <select id=rigPoseSlot aria-label="Pose trigger"></select></label> <label>Height % <input id=rigPoseHeight type=number min=25 max=150 step=5 value=65 aria-label="Pose height relative to standing character"></label> <input type=file accept="image/png" id=rigPoseFile aria-label="Transparent pose PNG"> <button id=rigPoseSave>Save pose</button> <button id=rigPoseUseLibrary>Use library poses</button> <img id=rigPoseThumb hidden width=48 height=62 style="object-fit:contain" alt="Saved pose preview"> <small id=rigPoseStatus></small><details id=rigPosePerformance hidden><summary>Prepared pose movement and face</summary><label><input id=rigPoseAnimate type=checkbox> Animate this pose</label><div style="display:flex;flex-wrap:wrap;gap:6px"><label>Hip x,y % <input id=rigPoseHip size=9 placeholder="48,63"></label><label>Neck x,y % <input id=rigPoseNeck size=9 placeholder="48,30"></label><label>Strum elbow x,y % <input id=rigPoseElbow size=9 placeholder="16,43"></label><label>Strum hand x,y % <input id=rigPoseHand size=9 placeholder="33,50"></label><label>Mouth x,y,w,h % (optional) <input id=rigPoseMouth size=18 placeholder="38,21,20,7"></label><label>Left eye % <input id=rigPoseLeftEye size=16 placeholder="optional"></label><label>Right eye % <input id=rigPoseRightEye size=16 placeholder="optional"></label></div><small>Coordinates are percentages of the cropped pose PNG, measured from its top-left. Calibrate only after checking the pose preview. Leave facial fields blank when not calibrated. Eye rectangles are x,y,w,h percentages.</small></details></details><span id=rigViewControls hidden><select id=rigView aria-label="Character view"></select> <button id=rigViewSet>Set view at playhead</button> <button id=rigViewClear>Clear view cues</button> <small id=rigViewInfo></small></span><span id=rigTravelControls hidden><label>Distance <input id=rigTravelDistance type=number min=20 max=1600 value=200 step=20 aria-label="Walk distance in stage pixels"></label> <label>Artwork faces <select id=rigFacing aria-label="Original artwork direction"><option value="1">Right</option><option value="-1">Left</option></select></label> <button id=rigWalkLeft>← Walk left</button> <button id=rigWalkRight>Walk right →</button> <select id=rigTravelList aria-label="Walking paths"><option value="">Walking paths</option></select> <button id=rigTravelRemove>Remove path</button> <small id=rigTravelInfo></small></span><span id=rigMotionControls hidden><select id=rigAction aria-label="Character action"></select> <button id=rigActionPreview>Preview action</button> <button id=rigActionSet>Set at playhead</button> <button id=rigActionClear>Clear action cues</button> <label><input id=rigMirror type=checkbox> Mirror view</label> <small id=rigActionInfo></small></span><label id=rigVoiceLabel hidden><input id=rigVoice type=checkbox> Audio-reactive mouth</label><label id=rigBlinkLabel hidden><input id=rigBlink type=checkbox> Auto blink</label><label id=rigIdleLabel hidden><input id=rigIdle type=checkbox> Auto idle movement</label><label><input id=pfront type=checkbox> In front of Sid</label><label><input id=psh type=checkbox> Shadow</label>
 <button id=toplayer>Raise</button><button id=cloneLayer>Copy</button><button id=removeLayer>Remove</button>
 <label>Camera <input type=range min=100 max=200 value=100 id=camzoom></label>
 <button id=setSave>Save set</button><label>Open set<input hidden type=file accept=".json" id=setOpen></label>
@@ -285,7 +285,9 @@ function refreshPoseChoice(a=sel(),rig=viewedRig(a)){
  const pose=posesFor(a,rig)[q('rigPoseSlot').value],img=q('rigPoseThumb');
  q('rigPoseHeight').value=pose?.height||NeoPoses.defaults[q('rigPoseSlot').value]||100;
  img.hidden=!pose;if(pose)img.src=assets.get(pose.image).src;
- q('rigPosePerformance').hidden=q('rigPoseSlot').value!=='guitar';
+ const poseAction=q('rigPoseSlot').value;
+ q('rigPosePerformance').hidden=!['guitar','sing'].includes(poseAction);
+ for(const id of ['rigPoseHip','rigPoseElbow','rigPoseHand'])q(id).parentElement.hidden=poseAction!=='guitar';
  q('rigPoseAnimate').checked=!!pose?.performance;
  for(const [key,id] of Object.entries({hip:'rigPoseHip',neck:'rigPoseNeck',elbow:'rigPoseElbow',hand:'rigPoseHand'}))
   q(id).value=pose?.performance?.[key]?.map(n=>(n*100).toFixed(2)).join(',')||'';
@@ -431,6 +433,13 @@ function paintSet(front){
     const mouth=a.rigVoice!==false&&poseArt.performance.face?P.chooseMouth(actorMouth(a),rig.patches):null;
     const art=NeoPoses.paintPreparedFace(preparedFaceCanvas,preparedPatchCanvas,poseImage,rig.face,rig.patches,mouth,poseArt.performance.face,blinking);
     NeoMotion.drawPosePerformance(g,art,poseArt.performance,cue.time,beat);g.restore();
+   }else if(poseArt.performance?.kind==='sing'&&cue.action==='sing'){
+    const name=a.rigVoice!==false?P.chooseMouth(actorMouth(a),rig.patches):null;
+    const mouth=NeoPoses.preparedVoiceName(poseArt.performance,name,rig.patches);
+    const art=NeoPoses.paintPreparedFace(preparedFaceCanvas,preparedPatchCanvas,poseImage,rig.face,rig.patches,mouth,poseArt.performance.face,blinking);
+    g.save();g.translate(-p.w/2,p.y);g.scale(p.w/poseImage.naturalWidth,p.h/poseImage.naturalHeight);
+    const strength=a.rigIdle!==false?Number(motionSlider.value)/100:0;
+    if(!NeoMotion.drawIdle(g,{im:art,width:poseImage.naturalWidth,height:poseImage.naturalHeight},playing||making?clock:performance.now()/1000,a.id||a.name,strength))g.drawImage(art,0,0);g.restore();
    }else g.drawImage(poseImage,-p.w/2,p.y,p.w,p.h);
    // Prepared poses use only explicitly calibrated facial artwork and their own mesh.
    g.restore();continue;
@@ -718,9 +727,9 @@ q('rigPoseSave').onclick=async()=>{
  q('rigPoseSave').disabled=true;
  try{
   let performance=null;
-  if(action==='guitar'&&q('rigPoseAnimate').checked){
-   const raw={kind:'guitar'};
-   for(const [key,id] of Object.entries({hip:'rigPoseHip',neck:'rigPoseNeck',elbow:'rigPoseElbow',hand:'rigPoseHand'})){
+  if(['guitar','sing'].includes(action)&&q('rigPoseAnimate').checked){
+   const raw={kind:action};
+   for(const [key,id] of Object.entries(action==='guitar'?{hip:'rigPoseHip',neck:'rigPoseNeck',elbow:'rigPoseElbow',hand:'rigPoseHand'}:{neck:'rigPoseNeck'})){
     const values=q(id).value.trim().split(',');
     if(values.length!==2||values.some(v=>!v.trim()||!Number.isFinite(Number(v))))throw Error('Enter each movement landmark as x,y percentages');
     raw[key]=values.map(v=>Number(v)/100);
@@ -731,7 +740,7 @@ q('rigPoseSave').onclick=async()=>{
     (raw.face??={})[key]=v.map(n=>Number(n)/100);
    }
    performance=NeoPoses.cleanPerformance(raw);
-   if(!performance)throw Error('Check hip, neck, elbow and hand positions within the pose');
+   if(!performance)throw Error(action==='sing'?'Set the neck and a reviewed mouth rectangle':'Check hip, neck, elbow and hand positions within the pose');
    if(Object.keys(raw.face||{}).some(key=>!performance.face?.[key]))throw Error('Facial rectangles must fit above the neck and not overlap');
   }
   status.textContent='Preparing pose…';

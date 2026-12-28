@@ -266,3 +266,14 @@ face and body share the same transformation, with the lower body held still.
 This also works on rigs without authored limb motion. Walk, guitar, other
 explicit actions, attached pose artwork, and custom layer movement take priority.
 It is a subtle raster deformation, not a native Adobe skeleton animation.
+
+### Prepared singing pose
+
+Attach a transparent character already holding a microphone in the **Sing /
+microphone pose** slot. Enable **Animate this pose**, enter its reviewed neck
+and mouth rectangle (and optional eye rectangles), and assign the Sing action
+(default keyboard trigger V). The Director composites the character's existing
+mouth artwork before applying the planted-foot idle motion, keeping the
+microphone and gripping hand together. Where available, the closed-mouth
+slot is used in pauses. As with all audio-reactive mouth animation, a solo
+vocal track is preferable to a full music mix; this is not phoneme analysis.

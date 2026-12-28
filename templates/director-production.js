@@ -8,7 +8,7 @@ const presets={
  sit:[{t:0,action:'sit'},{t:3,action:'idle'}],
  guitar:[{t:0,action:'guitar'},{t:4,action:'idle'}]
 };
-const keys={q:'wave-left',e:'wave-right',w:'walk',s:'idle',a:'point-left',d:'point-right',z:'sit',g:'guitar'};
+const keys={q:'wave-left',e:'wave-right',w:'walk',s:'idle',a:'point-left',d:'point-right',z:'sit',g:'guitar',v:'sing'};
 const actionNames=[...new Set([...Object.values(keys),'custom'])];
 const formats={landscape:{w:1920,h:1080,sx:0,sw:1920},portrait:{w:1080,h:1920,sx:656.25,sw:607.5}};
 const finite=Number.isFinite;

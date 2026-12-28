@@ -45,3 +45,4 @@ assert.equal(blinksA.length,30);assert.deepEqual(blinksA,blinkStarts('actor-a'))
 const gaps=blinksA.slice(1).map((v,i)=>v-blinksA[i]);assert.ok(gaps.every(n=>n>=1.69&&n<=6.31));assert.ok(new Set(gaps.map(n=>n.toFixed(1))).size>10);
 assert.equal(blink(-1,'actor-a'),false);assert.equal(blink(NaN,'actor-a'),false);
 console.log('Universal blink: repeatable varied timing, character independence and bounded intervals passed');
+assert.equal(P.cleanKeys().v,'sing');assert.ok(P.actionNames.includes('sing'));
