@@ -200,3 +200,17 @@ are reused (display-name differences alone are allowed for matching rig/view
 manifests); conflicting assets are rejected without overwriting existing files.
 Packages are limited to 300 MB unpacked, with checksums and safe-path validation.
 This transfers editable Director projects, not Adobe-native rig behavior.
+
+### Automated music videos
+
+Director → Lyrics: choose a singer and optionally a second singer; load audio,
+paste lyrics or import an LRC, and use the soundtrack duration. Preview the scene
+plan before building. Two performers alternate lines (the assignment is editable
+in the timeline; there is no automatic speaker recognition). Optional choreography
+adds supported native gestures, alternating solo wide/medium shots, and a
+stride-matched walk in a sufficiently long silent solo outro. The planner shrinks
+resting artwork to fit portrait or landscape, and keeps portrait duets wide and
+gesture-free to reduce collisions. It never invents a missing view or walk rig.
+Build & export opens the existing project audit before recording, using the same
+editable scenes, soundtrack and browser encoder. Review timing and visual
+quality; untimed lyrics are estimates, and audio-driven mouth shapes are heuristic.

@@ -102,10 +102,10 @@ def dependencies(root, project):
         for clip in clips:add(clip['path'],'Audio','.bin')
     draft=doc.get('lyricsDraft') or {}
     if isinstance(draft,dict):
-        singer=draft.get('singer')
         # A stale editor draft must not prevent packaging an otherwise valid project.
-        if isinstance(singer,str) and VIEW.fullmatch(singer) and (Path(root)/singer).is_file():viewset(singer)
-        elif isinstance(singer,str) and RIG.fullmatch(singer) and (Path(root)/singer).is_file():rig(singer)
+        for singer in (draft.get('singer'),draft.get('partner')):
+            if isinstance(singer,str) and VIEW.fullmatch(singer) and (Path(root)/singer).is_file():viewset(singer)
+            elif isinstance(singer,str) and RIG.fullmatch(singer) and (Path(root)/singer).is_file():rig(singer)
     total=sum(file_at(root,p).stat().st_size for p in found)
     if total>MAX_TOTAL:raise ValueError("Project exceeds 300 MB package limit")
     return sorted(found)

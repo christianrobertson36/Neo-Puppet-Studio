@@ -51,16 +51,21 @@
 <section id=productionLyrics style="width:100%">
 <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
 <label>Singer <select id=lyricSinger aria-label="Singer"></select></label>
+<label>Second singer (optional) <select id=lyricPartner aria-label="Second singer"></select></label>
+<button id=lyricSoundtrack>Load soundtrack</button>
 <label>Film seconds <input id=lyricDuration type=number min=.1 max=3600 step=.1 value=180></label><button id=lyricUseAudio>Use soundtrack duration</button>
 <label>Intro seconds <input id=lyricIntro type=number min=0 max=600 step=.1 value=0></label><label>Outro seconds <input id=lyricOutro type=number min=0 max=600 step=.1 value=0></label>
 <label>Lines per scene <input id=lyricGroup type=number min=1 max=24 value=4></label>
 <label>Character size % <input id=lyricSize type=number min=20 max=100 value=72></label>
 <label><input id=lyricCaptions type=checkbox checked> Show lyrics on video</label>
 <label><input id=lyricAngles type=checkbox> Alternate voice-ready views</label>
+<label><input id=lyricGestures type=checkbox checked> Automatic gestures</label>
+<label><input id=lyricCamera type=checkbox checked> Automatic camera shots</label>
+<label><input id=lyricWalk type=checkbox checked> Walk in silent solo outro</label>
 <label>Import lyrics <input id=lyricFile type=file accept=".txt,.lrc,text/plain"></label>
 </div>
 <textarea id=lyricText rows=7 maxlength=50000 aria-label="Song lyrics" placeholder="Paste lyrics or timestamped LRC. Use [Verse] and [Chorus] headings for scene breaks." style="display:block;width:100%;background:#151923;color:white;margin:8px 0;box-sizing:border-box"></textarea>
-<button id=lyricPlan>Preview scene plan</button> <button id=lyricBuild class=go>Create music video project</button><small>Plain lyrics use estimated phrase timing; LRC uses your timestamps. Intro is only used for plain lyrics.</small>
+<button id=lyricPlan>Preview scene plan</button> <button id=lyricBuild class=go>Create music video project</button> <button id=lyricExport>Build &amp; export</button><small>Two singers alternate lyric lines. Plain lyrics use estimated phrase timing; LRC uses your timestamps. Intro is only used for plain lyrics.</small>
 <pre id=lyricReport style="white-space:pre-wrap;max-height:180px;overflow:auto"></pre>
 </section>
 <label id=exportFormatLabel>Video <select id=exportFormat><option value=landscape>16:9 · 1080p</option><option value=portrait>9:16 · Shorts</option></select></label>
@@ -1198,45 +1203,55 @@ q('scriptBuild').onclick=async()=>{
  }catch(e){q('scriptReport').textContent=e.message}finally{productionBusy=false}
 };
 function refreshLyricCast(){
- const select=q('lyricSinger'),old=select.value;
- select.replaceChildren(new Option('Choose imported character',''),...scriptAssets().map(a=>new Option(a.name+(a.actor.rigViews?' · view set':''),a.path)));
- if([...select.options].some(o=>o.value===old))select.value=old;
- else if(select.options.length===2)select.selectedIndex=1;
+ const list=scriptAssets();
+ for(const [id,label] of [['lyricSinger','Choose imported character'],['lyricPartner','Solo (no second singer)']]){
+  const select=q(id),old=select.value;
+  select.replaceChildren(new Option(label,''),...list.map(a=>new Option(a.name+(a.actor.rigViews?' · view set':''),a.path)));
+  if([...select.options].some(o=>o.value===old)&&old)select.value=old;
+  else if(id==='lyricSinger'&&select.options.length===2)select.selectedIndex=1;
+ }
 }
 function readLyricDraft(){
- return {text:q('lyricText').value,singer:q('lyricSinger').value,duration:q('lyricDuration').value,intro:q('lyricIntro').value,outro:q('lyricOutro').value,group:q('lyricGroup').value,size:q('lyricSize').value,captions:q('lyricCaptions').checked,angles:q('lyricAngles').checked};
+ return {text:q('lyricText').value,singer:q('lyricSinger').value,partner:q('lyricPartner').value,duration:q('lyricDuration').value,intro:q('lyricIntro').value,outro:q('lyricOutro').value,group:q('lyricGroup').value,size:q('lyricSize').value,captions:q('lyricCaptions').checked,angles:q('lyricAngles').checked,gestures:q('lyricGestures').checked,camera:q('lyricCamera').checked,walk:q('lyricWalk').checked};
 }
 function restoreLyricDraft(d){
  const o=d&&typeof d==='object'?d:{};
- const map={text:'lyricText',singer:'lyricSinger',duration:'lyricDuration',intro:'lyricIntro',outro:'lyricOutro',group:'lyricGroup',size:'lyricSize'};
- const defaults={text:'',singer:'',duration:180,intro:0,outro:0,group:4,size:72};
+ const map={text:'lyricText',singer:'lyricSinger',partner:'lyricPartner',duration:'lyricDuration',intro:'lyricIntro',outro:'lyricOutro',group:'lyricGroup',size:'lyricSize'};
+ const defaults={text:'',singer:'',partner:'',duration:180,intro:0,outro:0,group:4,size:72};
  refreshLyricCast();
  for(const [key,id] of Object.entries(map))q(id).value=o[key]??defaults[key];
  q('lyricText').value=q('lyricText').value.slice(0,50000);
- q('lyricCaptions').checked=o.captions!==false;q('lyricAngles').checked=!!o.angles;q('lyricReport').textContent='';
+ for(const [key,id] of [['captions','lyricCaptions'],['gestures','lyricGestures'],['camera','lyricCamera'],['walk','lyricWalk']])q(id).checked=o[key]!==false;
+ q('lyricAngles').checked=!!o.angles;q('lyricReport').textContent='';
 }
 function lyricPlan(){
- const d=readLyricDraft(),source=scriptAssets().find(a=>a.path===d.singer);
- if(!source)throw Error('Choose an imported singer from the library');
- const size=Number(d.size);if(!Number.isFinite(size)||size<20||size>100)throw Error('Choose character size 20–100%');
+ const d=readLyricDraft(),list=scriptAssets(),sources=[d.singer,...(d.partner?[d.partner]:[])].map(path=>list.find(a=>a.path===path));
+ if(sources.some(a=>!a))throw Error('Choose imported singers from the library');
+ if(d.partner===d.singer)throw Error('Choose a different second singer');
  const plan=NeoLyrics.plan(d.text,{duration:d.duration,intro:d.intro,outro:d.outro,linesPerScene:d.group});
- const actor=source.actor,baseRig=rigs.get(actor.rig),mouthReady=r=>!!r&&Object.keys(r.patches||{}).some(k=>!k.endsWith('blink'));
- const approved=NeoViews.slots.filter(v=>actor.rigViews?.[v]&&mouthReady(rigs.get(actor.rigViews[v])));
- // In a view set choose a populated mouth view if possible; never invent one.
- const primary=mouthReady(baseRig)?actor.rigBaseView:approved[0]||actor.rigBaseView;
- const base=rigs.get(actor.rigViews?.[primary])||baseRig;
- const warnings=[];
- if(!mouthReady(base))warnings.push('Selected character has no populated mouth artwork. It will remain neutral.');
- if(d.angles&&approved.length<2)warnings.push('Fewer than two voice-ready views; using the available primary view.');
+ const cast=sources.map(({name,actor})=>{
+  const base=rigs.get(actor.rig);
+  const refs=actor.rigViews?NeoViews.slots.filter(v=>actor.rigViews[v]).map(v=>[v,actor.rigViews[v]]):[['',actor.rig]];
+  const views=refs.map(([key,path])=>{
+   const r=rigs.get(path);
+   const height=1000*base.height/Math.max(base.width,base.height);
+   return {key,id:r.id,width:r.width,height:r.height,voice:Object.keys(r.patches||{}).some(k=>!k.endsWith('blink')),actions:r.motion?.actions||[],speed:NeoMotion.strideSpeed(r.motion?.parts,height/r.height),direction:actor.rigFacing===-1?-1:1};
+  });
+  return {name,width:base.width,height:base.height,baseView:actor.rigBaseView||'',views};
+ });
+ const arranged=NeoLyrics.arrange(plan,cast,{...d,format:q('exportFormat').value});
+ const warnings=[...arranged.warnings];
  if(!song.src)warnings.push('No soundtrack loaded. Captions and scene timing can be edited, but there is no singing audio.');
  else if(finiteDuration(song.duration)&&Math.abs(song.duration-plan.duration)>.15)warnings.push('Film length differs from soundtrack by '+Math.abs(song.duration-plan.duration).toFixed(2)+' seconds.');
  if(plan.timing==='estimated')warnings.push('Estimated timings are not synchronized to actual sung words. Review or use an LRC file.');
- return {d,source,actor,size,plan,primary,approved,warnings};
+ if(sources.length===2)warnings.push('Alternating lines is an editable assignment, not automatic identification of voices.');
+ return {d,sources,plan: {...plan,scenes:arranged.scenes},warnings};
 }
 function showLyricPlan(result){
- const {plan,warnings}=result,clockText=t=>Math.floor(t/60)+':'+(t%60).toFixed(2).padStart(5,'0');
- q('lyricReport').textContent=(plan.timing==='timestamped'?'Timestamped LRC':'Estimated timing')+' · '+plan.scenes.length+' scenes · '+plan.lineCount+' lyrics · '+clockText(plan.duration)+' total\n'+plan.scenes.map(s=>clockText(s.start)+' – '+clockText(s.start+s.len)+'  '+s.name+' ('+s.cues.length+' lines)').join('\n')+(warnings.length?'\n\nReview:\n'+warnings.join('\n'):'');
+ const {plan,warnings,sources}=result,clockText=t=>Math.floor(t/60)+':'+(t%60).toFixed(2).padStart(5,'0');
+ q('lyricReport').textContent=(plan.timing==='timestamped'?'Timestamped LRC':'Estimated timing')+' · '+plan.scenes.length+' scenes · '+plan.lineCount+' lyrics · '+clockText(plan.duration)+' total\n'+plan.scenes.map(s=>clockText(s.start)+' – '+clockText(s.start+s.len)+'  '+s.name+' ('+s.cues.length+' lines, '+(s.camera.z>100?'medium':'wide')+')'+(s.actors.some(a=>a.travel.length)?' · walk':'')+(s.actors.some(a=>a.actions.length)?' · gesture':'')+'\n'+s.cues.map(c=>'  '+sources[c.speaker].name+': '+c.text).join('\n')).join('\n')+(warnings.length?'\n\nReview:\n'+warnings.join('\n'):'');
 }
+q('lyricSoundtrack').onclick=()=>q('hfile').click();
 q('lyricFile').onchange=async e=>{
  const file=e.target.files[0];if(!file)return;
  try{if(file.size>500000)throw Error('Lyrics file exceeds 500 KB');const text=await file.text();if(text.length>50000)throw Error('Lyrics exceed 50,000 characters');if(q('lyricText').value&&!confirm('Replace lyrics currently in the editor?'))return;q('lyricText').value=text;q('lyricReport').textContent=''}
@@ -1247,25 +1262,20 @@ q('lyricUseAudio').onclick=()=>{
  q('lyricDuration').value=(Math.round(song.duration*1000)/1000).toString();q('lyricReport').textContent='';
 };
 q('lyricPlan').onclick=()=>{try{showLyricPlan(lyricPlan())}catch(e){q('lyricReport').textContent=e.message}};
-q('lyricBuild').onclick=()=>{
+function buildLyricFilm(exportAfter=false){
  try{
   requireEdit();const result=lyricPlan();showLyricPlan(result);
+  if(exportAfter&&!song.src)throw Error('Load a soundtrack before building and exporting');
   if(!confirm('Replace the current edit with '+result.plan.scenes.length+' music-video scenes? Save the current project first if needed. The soundtrack and character library will be kept.'))return;
-  rememberShot();const original=cur();let vocalIndex=0;
-  film=result.plan.scenes.map(s=>{
-   const a={...result.actor,id:uid(),name:result.source.name,x:960,size:result.size,rot:0,rigCues:[],rigTravel:[],rigViewCues:[],rigVoice:s.cues.length>0,rigBlink:true};
-   if(a.rigViews){
-    const v=result.d.angles&&result.approved.length>=2&&s.cues.length?result.approved[vocalIndex++%result.approved.length]:result.primary;
-    if(v&&a.rigViews[v])a.rigBaseView=v;
-   }
-   a.rigPoses=snapshotPoses(a);a.y=1000-a.size*5*a.im.naturalHeight/Math.max(a.im.naturalWidth,a.im.naturalHeight);
-   const dialogue=s.cues.map(c=>({...c,actorId:a.id,caption:result.d.captions}));
-   return {...original,name:s.name,len:s.len,items:[a],layers:[{id:a.id,x:a.x,y:a.y,size:a.size,rot:a.rot}],sid:'Hidden',keys:[],dialogue,audioClips:[],z:100,px:0,py:0};
-  });
+  rememberShot();const original=cur();
+  film=NeoLyrics.buildScenes(result.plan,result.sources,original,{id:uid,poses:snapshotPoses,captions:result.d.captions});
   switchShot(0);note('Music video project created • preview and adjust timing in Timeline');
+  if(exportAfter)checkProject(false);
  }catch(e){q('lyricReport').textContent=e.message}
-};
-for(const id of ['lyricText','lyricSinger','lyricDuration','lyricIntro','lyricOutro','lyricGroup','lyricSize','lyricCaptions','lyricAngles'])q(id).addEventListener('input',()=>{q('lyricReport').textContent=''});
+}
+q('lyricBuild').onclick=()=>buildLyricFilm();
+q('lyricExport').onclick=()=>buildLyricFilm(true);
+for(const id of ['lyricText','lyricSinger','lyricPartner','lyricDuration','lyricIntro','lyricOutro','lyricGroup','lyricSize','lyricCaptions','lyricAngles','lyricGestures','lyricCamera','lyricWalk','exportFormat'])q(id).addEventListener('input',()=>{q('lyricReport').textContent=''});
 let data=JSON.parse(q('sidAngles').textContent)
 if(data){load(data,false);p.hidden=false;q('hclose').hidden=q('hlabel').hidden=true}
 else{let r=indexedDB.open('NeoSidHD',1);r.onupgradeneeded=()=>r.result.createObjectStore('angles');r.onsuccess=()=>{db=r.result;let get=db.transaction('angles').objectStore('angles').get('sid');get.onsuccess=()=>{startDesk(get.result)}};q('henter').onclick=()=>{document.querySelector('audio')?.pause();p.hidden=false}}

@@ -65,6 +65,19 @@ class PackageTests(unittest.TestCase):
                     if tamper=='duplicate':dst.writestr('Audio/Clip_test.bin',b'bad')
                 with self.assertRaises(ValueError):B.import_bundle(target,out)
                 self.assertEqual(list((target/'Projects').iterdir()),[])
+    def test_partner_draft_includes_other_rig_assets(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);project,obj=fixture(root)
+            ident='b'*32
+            image='Assets/Rig_'+ident+'.png';atlas='Assets/RigFace_'+ident+'.png'
+            rig='Assets/Rig_'+ident+'.json'
+            Image.new('RGBA',(4,8),'blue').save(root/image)
+            Image.new('RGBA',(1,1),'black').save(root/atlas)
+            (root/rig).write_text(json.dumps({'version':1,'id':ident,'image':image,'atlas':atlas,'name':'Partner','width':4,'height':8}))
+            obj['lyricsDraft']={'partner':rig}
+            (root/project).write_text(json.dumps(obj))
+            paths=B.dependencies(root,project)
+            self.assertTrue({rig,image,atlas}.issubset(paths))
     def test_missing_dependency(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d);project,_=fixture(root)
