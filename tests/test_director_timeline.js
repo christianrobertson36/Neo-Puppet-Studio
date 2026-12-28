@@ -37,3 +37,8 @@ assert.equal(T.events(audioScene).filter(x=>x.kind==='audioClips').length,2);
 assert.equal(T.events(audioScene,'a').filter(x=>x.kind==='audioClips').length,1);
 const audioEvent=T.events(audioScene).find(x=>x.kind==='audioClips');
 assert.equal(T.changeCue(audioScene,audioEvent,2).filter(c=>c.t===2).length,2);
+const dEvent=T.events(audioScene).find(x=>x.kind==='dialogue');
+const edited=T.changeCue(audioScene,dEvent,2.25,{duration:1.25,text:'Corrected lyric'});
+assert.equal(edited[0].t,2.25);assert.equal(edited[0].duration,1.25);assert.equal(edited[0].text,'Corrected lyric');
+assert.throws(()=>T.changeCue(audioScene,dEvent,6,{duration:3}),/fit/);
+assert.throws(()=>T.changeCue(audioScene,dEvent,1,{text:' '}),/dialogue/);

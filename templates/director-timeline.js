@@ -18,13 +18,23 @@ function events(scene,actorId=''){
  }
  return list.sort((a,b)=>a.t-b.t||a.kind.localeCompare(b.kind));
 }
-function changeCue(scene,event,newTime){
+function changeCue(scene,event,newTime,changes={}){
  const old=['keys','dialogue','audioClips'].includes(event.kind)?array(scene[event.kind]):array(array(scene.items).find(a=>a.id===event.actorId)?.[event.kind]);
  if(!Object.hasOwn(labels,event.kind)||!old[event.index])throw Error('Cue no longer exists');
  if(newTime==null)return old.filter((_,i)=>i!==event.index);
  if(!finite(newTime)||newTime<0||newTime>=scene.len)throw Error('Choose a time within the scene');
  if(!['audioClips','dialogue'].includes(event.kind)&&old.some((c,i)=>i!==event.index&&Math.abs(c.t-newTime)<.005))throw Error('A cue of this type already exists at that time');
- return old.map((c,i)=>i===event.index?{...c,t:newTime}:c).sort((a,b)=>a.t-b.t);
+ const patch={t:newTime};
+ if(['dialogue','audioClips'].includes(event.kind)&&changes.duration!==undefined){
+  const duration=changes.duration;
+  if(!finite(duration)||duration<=0||newTime+duration>scene.len+.001)throw Error('Cue duration must fit inside the scene');
+  patch.duration=duration;
+ }
+ if(event.kind==='dialogue'&&changes.text!==undefined){
+  if(typeof changes.text!=='string'||!changes.text.trim()||changes.text.length>400)throw Error('Enter dialogue under 400 characters');
+  patch.text=changes.text.trim();
+ }
+ return old.map((c,i)=>i===event.index?{...c,...patch}:c).sort((a,b)=>a.t-b.t);
 }
 function preserveBase(previous,next,localTime,force=false){
  if(!previous||(!force&&!array(previous.keys).length)||localTime<=.005)return next;

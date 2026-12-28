@@ -47,6 +47,15 @@ def run():
         page.on("dialog", lambda dialog: dialog.accept())
         page.goto(BASE + "/director", wait_until="domcontentloaded")
         page.locator("#desk").wait_for(state="visible", timeout=30000)
+        page.get_by_role("button", name="Lyrics", exact=True).click()
+        page.locator("#lyricSinger").select_option("Assets/Rig_" + "a"*32 + ".json")
+        page.locator("#lyricDuration").fill("2")
+        page.locator("#lyricGroup").fill("1")
+        page.locator("#lyricText").fill("[Verse]\nFirst test line\nSecond test line")
+        page.locator("#lyricPlan").click()
+        assert "2 scenes" in page.locator("#lyricReport").text_content()
+        page.locator("#lyricBuild").click()
+        page.wait_for_function("document.querySelector('#scenes').options.length === 2")
         page.get_by_role("button", name="Script", exact=True).click()
         page.locator("#scriptText").fill(
             "SCENE Browser test | 2\nCAST A | Test A | 860 | 50\nCAST B | Test B | 1060 | 50\n"

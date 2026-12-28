@@ -48,6 +48,21 @@
 <section id=productionActions style="width:100%"><label>Action sequence <select id=actionPreset><option value=greeting>Greeting</option><option value=point>Point and return</option><option value=walk>Walk and stop</option><option value=sit>Sit and stand</option><option value=guitar>Play guitar and stop</option></select></label> <button id=applyPreset>Set sequence at playhead</button> <button id=pairGreeting>Two-character greeting</button><details><summary>Keyboard triggers</summary><label>Key <input id=triggerKey maxlength=1 size=2 value=q></label> <select id=triggerAction aria-label="Trigger action"></select> <button id=triggerSave>Assign key</button> <button id=triggerReset>Reset keys</button> <label><input type=checkbox id=triggerRecord> Set cue instead of preview</label> <output id=triggerInfo></output></details></section>
 <section id=productionAudio style="width:100%"><label>Speaker / audio target <select id=audioTarget></select></label> <label>Clip volume % <input id=clipVolume type=number min=0 max=100 value=100></label> <label>Import audio clip <input id=clipFile type=file accept="audio/*"></label> <select id=clipAsset aria-label="Saved audio clip"></select><button id=clipAdd>Attach saved clip at playhead</button><div id=clipRows></div><label>Dialogue / caption <input id=dialogueText maxlength=400 placeholder="What the character says"></label> <label>Seconds <input id=dialogueDuration type=number min=.1 max=60 step=.1 value=3></label><button id=dialogueAdd>Add at playhead</button><div id=dialogueRows></div><small>Dialogue audio drives the assigned mouth when available; text creates captions, not synthetic speech.</small></section>
 <section id=productionScript style="width:100%"><button id=scriptTemplate>Insert example using your characters</button> <button id=scriptCheck>Check script</button> <button id=scriptBuild>Create film from script</button><textarea id=scriptText rows=8 style="display:block;width:100%;background:#151923;color:white;margin-top:8px" aria-label="Scene script" placeholder="SCENE Opening | 8&#10;CAST Boss | exact character library name | 960 | 64&#10;ACTION 0 | Boss | idle&#10;SAY 1 | Boss | 3 | Hello!"></textarea><details><summary>Character paths for scripts</summary><pre id=scriptCastPaths style="white-space:pre-wrap"></pre></details><details><summary>Saved audio paths for scripts</summary><pre id=scriptAudioPaths style="white-space:pre-wrap"></pre></details><pre id=scriptReport style="white-space:pre-wrap;max-height:130px;overflow:auto"></pre></section>
+<section id=productionLyrics style="width:100%">
+<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+<label>Singer <select id=lyricSinger aria-label="Singer"></select></label>
+<label>Film seconds <input id=lyricDuration type=number min=.1 max=3600 step=.1 value=180></label><button id=lyricUseAudio>Use soundtrack duration</button>
+<label>Intro seconds <input id=lyricIntro type=number min=0 max=600 step=.1 value=0></label><label>Outro seconds <input id=lyricOutro type=number min=0 max=600 step=.1 value=0></label>
+<label>Lines per scene <input id=lyricGroup type=number min=1 max=24 value=4></label>
+<label>Character size % <input id=lyricSize type=number min=20 max=100 value=72></label>
+<label><input id=lyricCaptions type=checkbox checked> Show lyrics on video</label>
+<label><input id=lyricAngles type=checkbox> Alternate voice-ready views</label>
+<label>Import lyrics <input id=lyricFile type=file accept=".txt,.lrc,text/plain"></label>
+</div>
+<textarea id=lyricText rows=7 maxlength=50000 aria-label="Song lyrics" placeholder="Paste lyrics or timestamped LRC. Use [Verse] and [Chorus] headings for scene breaks." style="display:block;width:100%;background:#151923;color:white;margin:8px 0;box-sizing:border-box"></textarea>
+<button id=lyricPlan>Preview scene plan</button> <button id=lyricBuild class=go>Create music video project</button><small>Plain lyrics use estimated phrase timing; LRC uses your timestamps. Intro is only used for plain lyrics.</small>
+<pre id=lyricReport style="white-space:pre-wrap;max-height:180px;overflow:auto"></pre>
+</section>
 <label id=exportFormatLabel>Video <select id=exportFormat><option value=landscape>16:9 · 1080p</option><option value=portrait>9:16 · Shorts</option></select></label>
 <section id=filmTimelinePanel><div id=filmSceneStrip aria-label="Film scenes" style="display:flex;gap:3px;min-height:30px"></div><div style="position:relative;height:8px;background:#111923;border-radius:4px;margin:5px 0"><div id=filmPlayhead style="position:absolute;left:0;width:3px;height:8px;background:#c1fa89"></div></div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><select id=timelineActor aria-label="Timeline character"></select><span id=timelineSceneTime></span><button id=fitAudioLength>Fit final scene to audio</button></div><div id=filmCueRows style="display:grid;gap:5px;margin-top:6px"></div></section>
 <dialog id=filmCheckDialog style="background:#202532;color:white;border:1px solid #626a80;border-radius:12px;width:min(720px,92vw);max-height:85vh"><h2 style="margin:0 0 8px">Video project check</h2><p id=filmCheckSummary></p><textarea id=filmCheckReport readonly rows=10 style="width:100%;background:#151923;color:white"></textarea><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button id=filmCheckCopy>Copy report</button><button id=filmCheckClose>Close</button><button id=filmCheckProceed>Export video</button></div><p id=filmCheckNote role=status></p></dialog><div id=trackrow><select id=scenes aria-label="Scenes"></select><input id=sceneName aria-label="Scene name" value="Christmas room"><label>Seconds <input style="width:58px" type=number min=.1 step=.1 value=8 id=lengthS></label>
@@ -56,7 +71,7 @@
 <button id=filmPlay class=go>▶ Preview</button><button id=rewind>↤ Start</button><input type=range id=clockline min=0 max=8 step=.01 value=0 aria-label="Film position"><output id=timeFilm>0.00 s</output>
 <button id=putKey>◆ Set key</button><select aria-label="Keyframes" id=keys></select><button id=dropKey>Remove key</button><label>Pan X <input id=panX type=range min=-480 max=480 value=0></label><label>Y <input id=panY type=range min=-270 max=270 value=0></label></div></nav>
 <nav id=hbar hidden><button class=sel id=ttoggle>Timeline</button><button id=hguitar class=sel>Guitar</button><button id=hwalk class=sel>Walk</button><button id=hsing class=sel>Sing</button><button id=hspin>▶ Turn</button><div id=hviews style="display:flex;flex-wrap:wrap;gap:3px"></div><button id=hzoom>Detail</button><button id=hbg>Backdrop</button><a id=hsave hidden>↓ PNG</a></nav></div>
-<script src="/director-motion.js"></script><script src="/director-views.js"></script><script src="/director-poses.js"></script><script src="/director-timeline.js"></script><script src="/director-recording.js"></script><script src="/director-production.js"></script><script type="application/json" id="sidAngles">null</script>
+<script src="/director-motion.js"></script><script src="/director-views.js"></script><script src="/director-poses.js"></script><script src="/director-timeline.js"></script><script src="/director-recording.js"></script><script src="/director-production.js"></script><script src="/director-lyrics.js"></script><script type="application/json" id="sidAngles">null</script>
 <script>
 (()=>{
 let q=id=>document.getElementById(id),p=q('hd'),main=q('hdmain'),pics=[],idx=0,start=null,timer,detail=false,bg=0,btns=[],db
@@ -822,21 +837,33 @@ function refreshTimeline(force=false){
   const row=document.createElement('div');row.style.cssText='display:flex;gap:5px;align-items:center;flex-wrap:wrap;border-top:1px solid #465367;padding:4px 0';
   const seek=document.createElement('button');seek.textContent=event.t.toFixed(2)+'s';seek.onclick=()=>{if(!making)jump(base(shot)+event.t)};
   const label=document.createElement('span');label.style.flex='1';label.textContent=(event.actor?event.actor+' · ':'')+event.label+(Number.isFinite(event.duration)&&event.duration>0?' · '+event.duration.toFixed(2)+'s':'');
-  const time=document.createElement('input');time.type='number';time.min=0;time.max=cur().len;time.step=.01;time.value=event.t.toFixed(2);time.setAttribute('aria-label','New cue time');time.style.width='75px';
-  const move=document.createElement('button');move.textContent='Move';move.onclick=()=>editCue(event,Number(time.value));
+  const time=document.createElement('input');time.type='number';time.min=0;time.max=cur().len;time.step=.001;time.value=String(event.t);time.setAttribute('aria-label','New cue time');time.style.width='75px';
+  const timed=['dialogue','audioClips'].includes(event.kind);
+  let duration=null,caption=null;
+  if(timed){
+   duration=document.createElement('input');duration.type='number';duration.min=.001;duration.max=cur().len;duration.step=.001;duration.value=String(event.duration);duration.title='Duration in seconds';duration.setAttribute('aria-label','Cue duration');duration.style.width='75px';
+  }
+  if(event.kind==='dialogue'){
+   caption=document.createElement('input');caption.type='text';caption.maxLength=400;caption.value=cur().dialogue[event.index].text;caption.setAttribute('aria-label','Dialogue text');caption.style.cssText='flex:1;min-width:220px;max-width:450px!important';
+  }
+  const move=document.createElement('button');move.textContent=timed?'Update':'Move';move.onclick=()=>editCue(event,Number(time.value),{...(duration?{duration:Number(duration.value)}:{}),...(caption?{text:caption.value}:{})});
   const remove=document.createElement('button');remove.textContent='Remove';remove.onclick=()=>editCue(event,null);
-  row.append(seek,label,time,move,remove);holder.append(row);
+  row.append(seek,label,time);if(duration)row.append(duration);if(caption)row.append(caption);row.append(move,remove);holder.append(row);
  }
 }
-function editCue(event,time){
+function editCue(event,time,changes={}){
  if(playing||making||productionBusy||clipLoading)return note('Pause before editing the timeline');
  try{
   rememberShot();
-  const result=NeoTimeline.changeCue(cur(),event,time);
+  if(time!==null&&event.kind==='audioClips'&&changes.duration!==undefined){
+   const clip=cur().audioClips[event.index],buffer=audioBuffers.get(clip?.path);
+   if(buffer&&changes.duration>buffer.duration+.001)throw Error('Duration exceeds the original audio clip');
+  }
+  const result=NeoTimeline.changeCue(cur(),event,time,changes);
   if(['keys','dialogue','audioClips'].includes(event.kind))cur()[event.kind]=result;
   else{const actor=items.find(a=>a.id===event.actorId);if(!actor)throw Error('Layer not found');actor[event.kind]=result}
   rememberShot(event.kind==='keys');updateList();jump(clock);refreshTimeline(true);
-  note(time==null?'Cue removed':'Cue moved to '+time.toFixed(2)+'s');
+  note(time==null?'Cue removed':'Cue updated at '+time.toFixed(2)+'s');
  }catch(e){note(e.message)}
 }
 q('timelineActor').onchange=()=>refreshTimeline(true);
@@ -910,7 +937,7 @@ async function serial(a){return {...a,scene:a.scene?await storeImage(a.scene):nu
 async function saveFilm(){halt();rememberShot();note('Saving project…');try{
  if(soundFile&&!soundPath){let p='Audio/'+uid()+'.bin';await put(p,soundFile);soundPath=p}
  let name=q('projectName').value,path='Projects/'+Date.now()+'_'+safeName(name)+'.json',shots=[];for(let a of film)shots.push(await serial(a))
- await put(path,JSON.stringify({name,shots,soundPath,mime:soundFile?.type,motion:q('bodyMotion').value,format:q('exportFormat').value,triggers:triggerMap,triggerRecord:q('triggerRecord').checked}));refreshProjects();q('projects').value=path;buildLibrary();note('Saved to TrueNAS • '+name)
+ await put(path,JSON.stringify({name,shots,soundPath,mime:soundFile?.type,motion:q('bodyMotion').value,format:q('exportFormat').value,triggers:triggerMap,triggerRecord:q('triggerRecord').checked,lyricsDraft:readLyricDraft()}));refreshProjects();q('projects').value=path;buildLibrary();note('Saved to TrueNAS • '+name)
  }catch(e){note('Save failed • '+e.message)}}
 q('saveProject').onclick=saveFilm
 q('openProject').onclick=async()=>{let path=q('projects').value;if(!path||!confirm('Open saved project? Unsaved changes will be lost.'))return;halt();try{let a=await getJSON(path)
@@ -918,7 +945,7 @@ q('openProject').onclick=async()=>{let path=q('projects').value;if(!path||!confi
  await loadProjectAudio(a.shots);
  if(a.soundPath&&/^Audio\/[\w-]+\.bin$/.test(a.soundPath)){let r=await fetch('/'+a.soundPath);if(!r.ok)throw Error('Missing soundtrack');let f=new File([await r.blob()],'Music',{type:a.mime});q('hfile').onchange({target:{files:[f]}});soundPath=a.soundPath}
  else{song.removeAttribute('src');song.load();soundFile=soundPath=null}
- film=a.shots;q('exportFormat').value=P.formats[a.format]?a.format:'landscape';q('exportFormat').dispatchEvent(new Event('change'));triggerMap=P.cleanKeys(a.triggers);q('triggerRecord').checked=!!a.triggerRecord;showTriggerMap();q('projectName').value=a.name;q('bodyMotion').value=a.motion;motionSetting();switchShot(0);note('Opened • '+a.name)}catch(e){note('Open failed • '+e.message)}}
+ film=a.shots;q('exportFormat').value=P.formats[a.format]?a.format:'landscape';q('exportFormat').dispatchEvent(new Event('change'));triggerMap=P.cleanKeys(a.triggers);q('triggerRecord').checked=!!a.triggerRecord;showTriggerMap();q('projectName').value=a.name;q('bodyMotion').value=a.motion;motionSetting();switchShot(0);restoreLyricDraft(a.lyricsDraft);note('Opened • '+a.name)}catch(e){note('Open failed • '+e.message)}}
 q('libraryButton').onclick=()=>q('actions').hidden=!q('actions').hidden
 function buildLibrary(){refreshProduction();let bar=q('actions');bar.replaceChildren()
  function tile(name,im,fn,t=-1){let b=document.createElement('button');b.textContent=name;b.style.backgroundImage='url("'+im.src+'")';if(t>=0){b.style.backgroundSize='76px 76px';b.style.backgroundPosition=(-(t%2)*38)+'px '+(-Math.floor(t/2)*38)+'px'}b.onclick=fn;bar.append(b)}
@@ -995,7 +1022,7 @@ function presentFrame(){
  const f=P.format(q('exportFormat').value),portrait=f.w<f.h;
  // Captions are drawn inside the chosen frame; side guides are never recorded.
  if(readyDesk&&cur()){
-  const lines=P.activeAt(cur().dialogue,sceneTime()).map(d=>String(d.text||''));
+  const lines=P.activeAt(cur().dialogue,sceneTime()).filter(d=>d.caption!==false).map(d=>String(d.text||''));
   if(lines.length){
    const width=portrait?550:1580,fontsize=portrait?32:40,output=[];
    g.save();g.font='600 '+fontsize+'px system-ui';g.textAlign='center';g.textBaseline='middle';
@@ -1055,7 +1082,7 @@ function refreshProduction(){
  const library=q('clipAsset'),previous=library.value;
  library.replaceChildren(new Option('Saved audio clips',''),...files.filter(p=>/^Audio\/Clip_[\w-]+\.bin$/.test(p)).map(p=>new Option(p.slice(11,-4),p)));
  if([...library.options].some(o=>o.value===previous))library.value=previous;
- q('scriptCastPaths').textContent=scriptAssets().map(a=>a.name+' · '+a.path).join('\n')||'Import rigged characters in Assets first.';
+ refreshLyricCast();q('scriptCastPaths').textContent=scriptAssets().map(a=>a.name+' · '+a.path).join('\n')||'Import rigged characters in Assets first.';
  q('scriptAudioPaths').textContent=files.filter(p=>/^Audio\/Clip_[\w-]+\.bin$/.test(p)).join('\n')||'Import audio clips in Audio first.';
  const rows=(id,kind,formatter)=>{
   const el=q(id);el.replaceChildren();
@@ -1152,6 +1179,75 @@ q('scriptBuild').onclick=async()=>{
   switchShot(0);q('scriptReport').textContent='Film built. Preview, add audio clips and check the project before export.';note('Script assembled into editable scenes');
  }catch(e){q('scriptReport').textContent=e.message}finally{productionBusy=false}
 };
+function refreshLyricCast(){
+ const select=q('lyricSinger'),old=select.value;
+ select.replaceChildren(new Option('Choose imported character',''),...scriptAssets().map(a=>new Option(a.name+(a.actor.rigViews?' · view set':''),a.path)));
+ if([...select.options].some(o=>o.value===old))select.value=old;
+ else if(select.options.length===2)select.selectedIndex=1;
+}
+function readLyricDraft(){
+ return {text:q('lyricText').value,singer:q('lyricSinger').value,duration:q('lyricDuration').value,intro:q('lyricIntro').value,outro:q('lyricOutro').value,group:q('lyricGroup').value,size:q('lyricSize').value,captions:q('lyricCaptions').checked,angles:q('lyricAngles').checked};
+}
+function restoreLyricDraft(d){
+ const o=d&&typeof d==='object'?d:{};
+ const map={text:'lyricText',singer:'lyricSinger',duration:'lyricDuration',intro:'lyricIntro',outro:'lyricOutro',group:'lyricGroup',size:'lyricSize'};
+ const defaults={text:'',singer:'',duration:180,intro:0,outro:0,group:4,size:72};
+ refreshLyricCast();
+ for(const [key,id] of Object.entries(map))q(id).value=o[key]??defaults[key];
+ q('lyricText').value=q('lyricText').value.slice(0,50000);
+ q('lyricCaptions').checked=o.captions!==false;q('lyricAngles').checked=!!o.angles;q('lyricReport').textContent='';
+}
+function lyricPlan(){
+ const d=readLyricDraft(),source=scriptAssets().find(a=>a.path===d.singer);
+ if(!source)throw Error('Choose an imported singer from the library');
+ const size=Number(d.size);if(!Number.isFinite(size)||size<20||size>100)throw Error('Choose character size 20–100%');
+ const plan=NeoLyrics.plan(d.text,{duration:d.duration,intro:d.intro,outro:d.outro,linesPerScene:d.group});
+ const actor=source.actor,baseRig=rigs.get(actor.rig),mouthReady=r=>!!r&&Object.keys(r.patches||{}).some(k=>!k.endsWith('blink'));
+ const approved=NeoViews.slots.filter(v=>actor.rigViews?.[v]&&mouthReady(rigs.get(actor.rigViews[v])));
+ // In a view set choose a populated mouth view if possible; never invent one.
+ const primary=mouthReady(baseRig)?actor.rigBaseView:approved[0]||actor.rigBaseView;
+ const base=rigs.get(actor.rigViews?.[primary])||baseRig;
+ const warnings=[];
+ if(!mouthReady(base))warnings.push('Selected character has no populated mouth artwork. It will remain neutral.');
+ if(d.angles&&approved.length<2)warnings.push('Fewer than two voice-ready views; using the available primary view.');
+ if(!song.src)warnings.push('No soundtrack loaded. Captions and scene timing can be edited, but there is no singing audio.');
+ else if(finiteDuration(song.duration)&&Math.abs(song.duration-plan.duration)>.15)warnings.push('Film length differs from soundtrack by '+Math.abs(song.duration-plan.duration).toFixed(2)+' seconds.');
+ if(plan.timing==='estimated')warnings.push('Estimated timings are not synchronized to actual sung words. Review or use an LRC file.');
+ return {d,source,actor,size,plan,primary,approved,warnings};
+}
+function showLyricPlan(result){
+ const {plan,warnings}=result,clockText=t=>Math.floor(t/60)+':'+(t%60).toFixed(2).padStart(5,'0');
+ q('lyricReport').textContent=(plan.timing==='timestamped'?'Timestamped LRC':'Estimated timing')+' · '+plan.scenes.length+' scenes · '+plan.lineCount+' lyrics · '+clockText(plan.duration)+' total\n'+plan.scenes.map(s=>clockText(s.start)+' – '+clockText(s.start+s.len)+'  '+s.name+' ('+s.cues.length+' lines)').join('\n')+(warnings.length?'\n\nReview:\n'+warnings.join('\n'):'');
+}
+q('lyricFile').onchange=async e=>{
+ const file=e.target.files[0];if(!file)return;
+ try{if(file.size>500000)throw Error('Lyrics file exceeds 500 KB');const text=await file.text();if(text.length>50000)throw Error('Lyrics exceed 50,000 characters');if(q('lyricText').value&&!confirm('Replace lyrics currently in the editor?'))return;q('lyricText').value=text;q('lyricReport').textContent=''}
+ catch(error){q('lyricReport').textContent=error.message}finally{e.target.value=''}
+};
+q('lyricUseAudio').onclick=()=>{
+ if(!song.src||!finiteDuration(song.duration))return note('Load a soundtrack and wait for its duration');
+ q('lyricDuration').value=(Math.round(song.duration*1000)/1000).toString();q('lyricReport').textContent='';
+};
+q('lyricPlan').onclick=()=>{try{showLyricPlan(lyricPlan())}catch(e){q('lyricReport').textContent=e.message}};
+q('lyricBuild').onclick=()=>{
+ try{
+  requireEdit();const result=lyricPlan();showLyricPlan(result);
+  if(!confirm('Replace the current edit with '+result.plan.scenes.length+' music-video scenes? Save the current project first if needed. The soundtrack and character library will be kept.'))return;
+  rememberShot();const original=cur();let vocalIndex=0;
+  film=result.plan.scenes.map(s=>{
+   const a={...result.actor,id:uid(),name:result.source.name,x:960,size:result.size,rot:0,rigCues:[],rigTravel:[],rigViewCues:[],rigVoice:s.cues.length>0,rigBlink:true};
+   if(a.rigViews){
+    const v=result.d.angles&&result.approved.length>=2&&s.cues.length?result.approved[vocalIndex++%result.approved.length]:result.primary;
+    if(v&&a.rigViews[v])a.rigBaseView=v;
+   }
+   a.rigPoses=snapshotPoses(a);a.y=1000-a.size*5*a.im.naturalHeight/Math.max(a.im.naturalWidth,a.im.naturalHeight);
+   const dialogue=s.cues.map(c=>({...c,actorId:a.id,caption:result.d.captions}));
+   return {...original,name:s.name,len:s.len,items:[a],layers:[{id:a.id,x:a.x,y:a.y,size:a.size,rot:a.rot}],sid:'Hidden',keys:[],dialogue,audioClips:[],z:100,px:0,py:0};
+  });
+  switchShot(0);note('Music video project created • preview and adjust timing in Timeline');
+ }catch(e){q('lyricReport').textContent=e.message}
+};
+for(const id of ['lyricText','lyricSinger','lyricDuration','lyricIntro','lyricOutro','lyricGroup','lyricSize','lyricCaptions','lyricAngles'])q(id).addEventListener('input',()=>{q('lyricReport').textContent=''});
 let data=JSON.parse(q('sidAngles').textContent)
 if(data){load(data,false);p.hidden=false;q('hclose').hidden=q('hlabel').hidden=true}
 else{let r=indexedDB.open('NeoSidHD',1);r.onupgradeneeded=()=>r.result.createObjectStore('angles');r.onsuccess=()=>{db=r.result;let get=db.transaction('angles').objectStore('angles').get('sid');get.onsuccess=()=>{startDesk(get.result)}};q('henter').onclick=()=>{document.querySelector('audio')?.pause();p.hidden=false}}
@@ -1174,7 +1270,7 @@ window.addEventListener('keydown',e=>{if(false&&!timeline&&!p.hidden&&['ArrowLef
 #hd .movies,.movies{color:#c1fa89;border:1px solid #698b54;background:#243526}
 #hd #rail,#hd .tools{display:flex;align-items:center;gap:7px;flex-wrap:wrap;justify-content:center}
 #hd #rail{background:#161c26;border-top:1px solid #374253;padding:6px}#hd #rail button{background:transparent;color:#b8c5d5}#hd #rail button[aria-pressed=true]{background:#354252;color:#c1fa89}
-#hd #panes{background:#202832;padding:12px;max-height:26vh;overflow:auto}#hd #panes input:not([type=range],[type=checkbox]){background:#121823;color:white;padding:7px;border:1px solid #465367;border-radius:6px;max-width:150px}
+#hd #panes{background:#202832;padding:12px;max-height:26vh;overflow:auto}#hd #panes[data-tab=Lyrics],#hd #panes[data-tab=Script]{max-height:42vh}#hd #panes input:not([type=range],[type=checkbox]){background:#121823;color:white;padding:7px;border:1px solid #465367;border-radius:6px;max-width:150px}
 #hd #panes #actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}#hd #panes #actions button{background-position:left center;background-size:contain;background-repeat:no-repeat;padding-left:48px;height:46px}
 #hd #filmTimelinePanel{width:100%}#hd #filmCheckDialog::backdrop{background:#0009}#hd #desk .transport{width:100%}#hd #desk #clockline{flex:1;min-width:130px}#hd #desk #exportFilm{background:#c1fa89;color:#152319;padding:10px 15px}#hd #desk #exportFilm:disabled{opacity:.5}#hd #desk{justify-content:center}#hd #dropScene,#hd #removeLayer{color:#ffb4ad;background:#473338}#hd #panes #setPanel{width:auto!important;flex:1}#hd #notice:empty{display:none}#hd #panes input[type=range]{accent-color:#baf785}
 </style><script>(()=>{
@@ -1198,7 +1294,7 @@ bar.before(rail,panes);rail.id='rail';panes.id='panes';bar.style.display='none'
 function row(parent,ids,cls=''){let d=document.createElement('div');d.className='tools '+cls;parent.append(d)
 for(let key of ids.split(' ')){let el=key[0]==='@'?by(key.slice(1)).parentElement:by(key);d.append(el)}return d}
 let pages=[]
-function select(i){pages.forEach(([b,d],j)=>{b.setAttribute('aria-pressed',i===j);d.hidden=i!==j});if(pages[i]?.[0].textContent==='Timeline')window.dispatchEvent(new Event('neo-timeline-open'))}
+function select(i){panes.dataset.tab=pages[i]?.[0].textContent||'';pages.forEach(([b,d],j)=>{b.setAttribute('aria-pressed',i===j);d.hidden=i!==j});if(pages[i]?.[0].textContent==='Timeline')window.dispatchEvent(new Event('neo-timeline-open'))}
 function tab(label,ids){let b=document.createElement('button');b.textContent=label;let i=pages.length;b.onclick=()=>select(i);rail.append(b);let d=row(panes,ids);pages.push([b,d]);return d}
 let shot=tab('Scenes','scenes sceneName @lengthS newScene duplicate earlier later dropScene hscene @hpic xmas')
 tab('Character','sidMode hsingtools hwalktools hmood motionBox @hsize @hpace @posesFile')
@@ -1206,7 +1302,7 @@ let props=tab('Layers','buildSet setPanel');tab('Actions','productionActions')
 let lib=tab('Assets','libraryButton actions rigImportLabel rigRefresh rigViewBuilder')
 let music=tab('Audio','@hfile hvoc hsens productionAudio')
 let sens=document.createElement('label');sens.textContent='Sensitivity ';sens.append(by('hsens'));music.append(sens)
-tab('Timeline','filmTimelinePanel');tab('Script','productionScript');tab('Camera & keys','@camzoom @panX @panY putKey keys dropKey hframe')
+tab('Timeline','filmTimelinePanel');tab('Lyrics','productionLyrics');tab('Script','productionScript');tab('Camera & keys','@camzoom @panX @panY putKey keys dropKey hframe')
 let proj=tab('Projects','projectName saveProject projects openProject setSave @setOpen')
 for(let a of desk.querySelectorAll('a'))lib.append(a)
 let play=row(desk,'rewind filmPlay clockline timeFilm exportFormatLabel checkFilm exportFilm','transport')
