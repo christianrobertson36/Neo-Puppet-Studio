@@ -229,3 +229,16 @@ patches follow the upper-body transform. Strumming is timed, with subtle audio
 energy-driven sway; it does not analyse chords or play guitar audio. The
 rest-pose hands are not a true grip and elbows and shoulders can show seams;
 prepared guitar-holding artwork would improve realism. Adobe export is unchanged.
+
+### Prepared front guitar pose
+
+For higher quality, use a transparent image of the character already holding
+the guitar. Attach it as the Guitar pose. In **Prepared guitar movement** enter
+reviewed hip, neck, strumming elbow and hand positions (x,y percentages of that
+cropped PNG) and enable animation. The project preserves these landmarks.
+The engine uses continuous image deformation with planted feet, upper-body
+sway, independent head nod and a localized strumming region. This avoids
+forcing neutral standing arms into a grip. Existing static pose art and the
+experimental articulated guitar action are unchanged. Prepared pose art does
+not use the standing face atlas; a pose-specific face rig is needed for singing.
+Nearby guitar strings may deform slightly during strumming. No music is generated.

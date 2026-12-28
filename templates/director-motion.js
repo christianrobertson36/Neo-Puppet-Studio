@@ -197,6 +197,45 @@ function triangle(g,im,source,dest){
  g.save();g.beginPath();g.moveTo(...ca);g.lineTo(...cb);g.lineTo(...cc);g.closePath();g.clip();
  g.transform(A,B,C,D,x[0]-A*a[0]-C*a[1],x[1]-B*a[0]-D*a[1]);g.drawImage(im,0,0);g.restore();
 }
+// Prepared-pose performance: keep hips/feet fixed and smoothly move the upper
+// body, head and local hand region. A continuous mesh avoids duplicate hands
+// or abrupt cut edges when the source is a single guitar-holding image.
+function posePerformanceVertex(v,profile,t,w,h,energy=0){
+ const e=clamp(Number.isFinite(energy)?energy:0,0,1),xy=a=>[a[0]*w,a[1]*h],hip=xy(profile.hip),neck=xy(profile.neck),elbow=xy(profile.elbow),hand=xy(profile.hand);
+ if(v[1]>=hip[1]+h*.055)return v.slice();
+ const hipWeight=1-smooth((v[1]-(hip[1]-h*.06))/(h*.115));
+ const sway=(.021*Math.sin(t*2.60)+.008*Math.sin(t*4.1)+.009*e*Math.sin(t*3.1))*hipWeight;
+ const headWeight=1-smooth((v[1]-(neck[1]-h*.045))/(h*.085));
+ const nod=(.028*Math.sin(t*3.4)+.012*Math.sin(t*6.5))*headWeight;
+ let p=rotate(v,neck,nod);
+ // Weight the local arm displacement along the forearm, leaving the elbow
+ // anchored. It is deliberately modest: nearby strings can otherwise warp.
+ const d=sub(hand,elbow),len=Math.hypot(...d)||1,axis=d.map(n=>n/len),rel=sub(v,elbow);
+ const along=(rel[0]*axis[0]+rel[1]*axis[1])/len,perp=Math.abs(rel[0]*axis[1]-rel[1]*axis[0]);
+ const handWeight=smooth(along/.72)*(1-smooth((along-1.05)/.55))*(1-smooth(perp/(h*.087)));
+ const stroke=Math.sin(t*12.5);
+ const pulse=.78+.22*e;
+ p=add(p,[w*.016*stroke*handWeight*pulse,h*.031*stroke*handWeight*pulse]);
+ return rotate(p,hip,sway);
+}
+function drawPosePerformance(g,im,profile,t,energy=0){
+ const w=im.naturalWidth||im.width,h=im.naturalHeight||im.height;
+ if(!profile||!w||!h||!Number.isFinite(t))return false;
+ const end=profile.hip[1]+.055;
+ // Vertex grid follows the actual pose landmarks. Below the hip band the
+ // original image is drawn once without distortion.
+ const grid=(a,min,max)=>[...new Set(a.map(v=>Math.round(clamp(v,min,max)*10000)/10000))].sort((a,b)=>a-b);
+ const [ex,ey]=profile.elbow,[hx,hy]=profile.hand,ny=profile.neck[1];
+ const xs=grid([0,.25,.5,.75,1,ex,hx,hx-.095,hx+.095],0,1).map(x=>x*w);
+ const ys=grid([0,ny-.06,ny+.025,ey-.035,ey,hy-.06,hy,hy+.06,end],0,end).map(y=>y*h);
+ const split=ys.at(-1);
+ if(split<h)g.drawImage(im,0,split,w,h-split,0,split,w,h-split);
+ for(let j=0;j<ys.length-1;j++)for(let i=0;i<xs.length-1;i++){
+  const a=[xs[i],ys[j]],b=[xs[i+1],ys[j]],c=[xs[i+1],ys[j+1]],d=[xs[i],ys[j+1]];
+  for(const tri of [[a,b,c],[a,c,d]])triangle(g,im,tri,tri.map(v=>posePerformanceVertex(v,profile,t,w,h,energy)));
+ }
+ return true;
+}
 function drawLeg(g,im,p,pose){
  const [u,v,w,h]=p.source,[x,y]=p.at;
  // Restrict source to this sprite so adjacent atlas tiles cannot bleed.
@@ -295,6 +334,6 @@ function travelAction(state,cues,time,allowed,rigId){
  if((cues||[]).some(c=>c&&Number.isFinite(c.t)&&c.t>=last.end-1e-5&&c.t<=time))return ordinary;
  return {action:'idle',time:0};
 }
-const api={cueAt,meshClip,gaitTarget,gaitFrame,legPose,legVertex,armPose,armVertex,gestureActions,draw,strideSpeed,travelAt,travelAction,travelDuration,travelDistanceTime,travelIntegral,guitarLayout,reachArm,performanceFrame,upperTransform};
+const api={cueAt,meshClip,gaitTarget,gaitFrame,legPose,legVertex,armPose,armVertex,gestureActions,draw,strideSpeed,travelAt,travelAction,travelDuration,travelDistanceTime,travelIntegral,guitarLayout,reachArm,performanceFrame,upperTransform,posePerformanceVertex,drawPosePerformance};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.NeoMotion=api;
 })(typeof window==='undefined'?globalThis:window);

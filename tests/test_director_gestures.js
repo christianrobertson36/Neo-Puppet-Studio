@@ -57,3 +57,21 @@ assert.deepEqual(M.performanceFrame(guitar,.5,.5),M.performanceFrame(guitar,.5,.
 assert.equal(M.guitarLayout({parts:arms}),null);
 assert.equal(M.guitarLayout({...motion,parts:motion.parts.filter(p=>p.name!=='left leg')}),null);
 console.log('Guitar performance: eligibility, exact joint lengths, steady fret wrist, strum motion and deterministic body pivot passed');
+const P=require('../templates/director-poses.js');
+const profile=P.cleanPerformance({kind:'guitar',hip:[.48,.628],neck:[.48,.298],elbow:[.16,.432],hand:[.327,.503]});
+assert.ok(profile);
+const prepared=P.cleanPoses({guitar:{image:'Assets/RigPose_front.png',height:100,performance:profile}},()=>true);
+assert.deepEqual(prepared.guitar.performance,profile);
+assert.equal(P.cleanPerformance({...profile,hip:[.5,.2]}),null);
+assert.equal(P.cleanPerformance({...profile,hand:[NaN,.5]}),null);
+assert.equal(P.cleanPoses({guitar:{image:'Assets/RigPose_front.png',height:100}},()=>true).guitar.performance,undefined);
+const w=1077,h=1461,point=a=>[a[0]*w,a[1]*h],foot=[w*.4,h*.95];
+for(const t of [0,.125,.375,1,2,3]){
+ assert.deepEqual(M.posePerformanceVertex(foot,profile,t,w,h,.5),foot);
+ assert.deepEqual(M.posePerformanceVertex([w*.9,h*.8],profile,t,w,h,.5),[w*.9,h*.8]);
+ for(const a of [profile.neck,profile.hip,profile.hand,profile.elbow])assert.ok(M.posePerformanceVertex(point(a),profile,t,w,h,.5).every(Number.isFinite));
+}
+const hand=point(profile.hand),hand1=M.posePerformanceVertex(hand,profile,.125,w,h,.5),hand2=M.posePerformanceVertex(hand,profile,.375,w,h,.5);
+assert.ok(d(hand1,hand2)>35);
+assert.deepEqual(M.posePerformanceVertex(hand,profile,.125,w,h,.5),hand1);
+console.log('Prepared guitar pose: validated landmarks, static-pose compatibility, stationary feet, repeatable strum passed');
