@@ -34,3 +34,14 @@ for(const rate of [44100,48000]){
  const f=P.voiceFeatures(new Float32Array(2048).fill(.15),bins,rate,2048);assert.ok(Math.abs(f.rms-.15)<1e-6);assert.ok(f.ratio>1.9&&f.ratio<2.1);
 }
 console.log('Voice tracking: silence, hold time, seek reset, sample-rate independent features and safe slot fallback passed');
+const blink=P.blinkAt;
+function blinkStarts(id){
+ let starts=[],prior=false;
+ for(let n=0;n<12000;n++){let t=n/100,state=blink(t,id);if(state&&!prior)starts.push(t);prior=state}
+ return starts;
+}
+const blinksA=blinkStarts('actor-a'),blinksB=blinkStarts('actor-b');
+assert.equal(blinksA.length,30);assert.deepEqual(blinksA,blinkStarts('actor-a'));assert.notDeepEqual(blinksA,blinksB);
+const gaps=blinksA.slice(1).map((v,i)=>v-blinksA[i]);assert.ok(gaps.every(n=>n>=1.69&&n<=6.31));assert.ok(new Set(gaps.map(n=>n.toFixed(1))).size>10);
+assert.equal(blink(-1,'actor-a'),false);assert.equal(blink(NaN,'actor-a'),false);
+console.log('Universal blink: repeatable varied timing, character independence and bounded intervals passed');

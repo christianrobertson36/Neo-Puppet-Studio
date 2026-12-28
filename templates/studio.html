@@ -17,6 +17,7 @@
 <h4>Rig controls</h4><div class=row><button id=rig class=on>Joints</button><button id=parts>Parts</button></div>
 <p>Drag the dots to move pivots. Left and right follow the character.</p><div id=sliders></div><button id=reset>↺ Auto-fit again</button><button id=smartFit>Smart auto-detect</button><hr><h4>Pose test</h4><select id=motion><option>Arm swing</option><option>Head tilt</option><option>Leg swing</option></select><button id=save>Save project</button><label class=btn style="text-align:center">Open project<input hidden type=file id=openfile accept=".json"></label><p>Audio uses volume and frequency estimates. Check facial layers and add handles in Adobe.</p></aside></main>
 <footer><button id=play class=primary>▶ Preview</button><button id=still>Save pose PNG</button><span id=status>Ready</span></footer>
+<script src="/director-production.js"></script>
 <script>
 const $=id=>document.getElementById(id), V=$('view'),ctx=V.getContext('2d'),library=Object.create(null),names=['Head','Torso','+Right Arm','+Left Arm','+Right Leg','+Left Leg'],colors=['#ffac70','#a692ff','#65cfef','#99ef81','#ff739e','#ffdb62']
 let src,W,H,box,P,C,layers=[],active='',mode=1,playing=false,drag=-1,scale,ox,oy,token=0
@@ -296,7 +297,7 @@ if(raf)return
 function loop(t){
 raf=0;if(!playing&&track.paused)return
 if(t-previous>32){
-previous=t;blink=autoBlink&&t%3650<135
+previous=t;blink=autoBlink&&NeoProduction.blinkAt(t/1000,active?.n)
 if(!track.paused){
 analyser.getFloatTimeDomainData(samples);analyser.getByteFrequencyData(freq)
 let rms=0;for(let v of samples)rms+=v*v

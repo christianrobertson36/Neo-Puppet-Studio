@@ -39,6 +39,21 @@ function chooseMouth(index,patches){
  if(!Number.isInteger(index)||index<0||index>=visemes.length)return null;
  return fallbacks[visemes[index]].find(k=>Object.hasOwn(patches||{},k))||null;
 }
+// Seeded, random-looking blink timing. Different actor IDs get different
+// sequences; playback, scrubbing and repeated exports agree at the same time.
+function blinkAt(time,identity){
+ if(!finite(time)||time<0)return false;
+ const period=4,cycle=Math.floor(time/period),local=time-cycle*period;
+ let seed=2166136261;
+ for(const c of String(identity??'character'))seed=Math.imul(seed^c.charCodeAt(0),16777619);
+ const random=salt=>{
+  let x=seed^Math.imul(cycle+1,0x9e3779b1)^salt;
+  x=Math.imul(x^(x>>>16),0x85ebca6b);x=Math.imul(x^(x>>>13),0xc2b2ae35);
+  return ((x^(x>>>16))>>>0)/4294967296;
+ };
+ const start=.85+random(0x243f6a88)*2.3,duration=.14+random(0x13198a2e)*.05;
+ return local>=start&&local<start+duration;
+}
 function voiceFeatures(samples,spectrum,sampleRate,fftSize){
  let sum=0;for(const v of samples||[])sum+=v*v;
  const rms=Math.sqrt(sum/Math.max(1,samples?.length||0));
@@ -129,6 +144,6 @@ function compileScript(text,resolve,makeId,actionsAt,viewKeys){
   return {name:s.name,len:s.len,actors,dialogue:s.dialogue.map(({alias,...d})=>({...d,actorId:aliases.get(alias).id})),audio:s.audio.map(({alias,...c})=>({...c,actorId:alias==='-'?'':aliases.get(alias).id}))};
  });
 }
-const api={presets,keys,actionNames,formats,format,cleanKeys,addActions,activeAt,mouth,voiceFeatures,voiceTracker,chooseMouth,clipWindow,parseScript,compileScript};
+const api={presets,keys,actionNames,formats,format,cleanKeys,addActions,activeAt,mouth,voiceFeatures,voiceTracker,chooseMouth,blinkAt,clipWindow,parseScript,compileScript};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.NeoProduction=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

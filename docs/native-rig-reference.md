@@ -249,4 +249,10 @@ the existing face atlas into that rectangle before applying the performance
 mesh, so the face and head move together. No rectangle or no detected voice
 means the unmodified pose. This is the existing approximate spectral speech
 animation, not phoneme recognition; preview the mouth fit for each pose.
-Automatic blink is not transferred to the prepared pose.
+Automatic blink now uses a shared per-character seeded schedule in the Studio
+preview and Director. Blinks occur at varied intervals of about 2–6 seconds;
+each actor gets an independent sequence and film playback is repeatable.
+The existing Auto Blink checkbox disables the behaviour. Characters with
+existing blink artwork work automatically. A replacement guitar pose requires
+reviewed eye rectangles (left/right x,y,w,h percentages) to map existing
+closed-eye art safely; missing rectangles leave the original eyes unchanged.
