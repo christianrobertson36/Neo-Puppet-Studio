@@ -75,3 +75,27 @@ const hand=point(profile.hand),hand1=M.posePerformanceVertex(hand,profile,.125,w
 assert.ok(d(hand1,hand2)>35);
 assert.deepEqual(M.posePerformanceVertex(hand,profile,.125,w,h,.5),hand1);
 console.log('Prepared guitar pose: validated landmarks, static-pose compatibility, stationary feet, repeatable strum passed');
+const face={mouth:[.38,.214,.204,.075]};
+const voiced=P.cleanPerformance({...profile,face});
+assert.deepEqual(voiced.face,face);
+assert.deepEqual(P.cleanPoses({guitar:{image:img,height:100,performance:voiced}},()=>true).guitar.performance.face,face);
+for(const mouth of [[.9,.2,.2,.07],[.3,.4,.2,.1],[.3,.2,-.1,.1],[.3,.2,.2,NaN]])assert.equal(P.cleanPerformance({...profile,face:{mouth}}).face,undefined);
+const untouched={width:100,height:100};
+assert.equal(P.paintPreparedFace(null,null,untouched,null,{},null,face),untouched);
+assert.equal(P.paintPreparedFace(null,null,untouched,{width:100,height:100},{ah:{source:[90,0,20,10]}},'ah',face),untouched);
+console.log('Prepared guitar voice: reviewed mouth bounds, silent fallback, invalid atlas fallback and bundle-safe profile passed');
+const calls=[];
+function mockCanvas(label){
+ const ctx={save(){},restore(){},clearRect(){},drawImage(...args){calls.push([label,...args])},
+  createLinearGradient(){return {addColorStop(){}}},fillRect(){}};
+ return {width:1,height:1,getContext:()=>ctx};
+}
+const composite=mockCanvas('pose'),patch=mockCanvas('patch'),atlas={width:300,height:200};
+assert.equal(P.paintPreparedFace(composite,patch,untouched,atlas,{ah:{source:[30,40,100,50]}},'ah',face),composite);
+assert.deepEqual([composite.width,composite.height],[100,100]);
+assert.deepEqual([patch.width,patch.height],[100,50]);
+assert.deepEqual(calls[0],['patch',atlas,30,40,100,50,0,0,100,50]);
+assert.deepEqual(calls[1],['pose',untouched,0,0,100,100]);
+assert.equal(calls[2][1],patch);
+calls[2].slice(2).forEach((v,i)=>near(v,face.mouth[i]*100));
+console.log('Prepared face compositor: atlas region, canvas dimensions, destination calibration verified');

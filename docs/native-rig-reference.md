@@ -239,6 +239,14 @@ cropped PNG) and enable animation. The project preserves these landmarks.
 The engine uses continuous image deformation with planted feet, upper-body
 sway, independent head nod and a localized strumming region. This avoids
 forcing neutral standing arms into a grip. Existing static pose art and the
-experimental articulated guitar action are unchanged. Prepared pose art does
-not use the standing face atlas; a pose-specific face rig is needed for singing.
+experimental articulated guitar action are unchanged. Prepared pose art uses no facial overlays by default.
 Nearby guitar strings may deform slightly during strumming. No music is generated.
+
+For a prepared guitar pose, **Mouth x,y,w,h %** is optional. Enter a reviewed
+rectangle in the cropped pose's coordinates, with the lower edge above the
+neck. If the character's audio-reactive mouth is enabled, the Director blends
+the existing face atlas into that rectangle before applying the performance
+mesh, so the face and head move together. No rectangle or no detected voice
+means the unmodified pose. This is the existing approximate spectral speech
+animation, not phoneme recognition; preview the mouth fit for each pose.
+Automatic blink is not transferred to the prepared pose.

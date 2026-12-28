@@ -11,7 +11,40 @@ function cleanPerformance(value){
  const point=v=>Array.isArray(v)&&v.length===2&&v.every(n=>Number.isFinite(n)&&n>=0&&n<=1);
  const {hip,neck,elbow,hand}=value;
  if(![hip,neck,elbow,hand].every(point)||hip[1]-neck[1]<.16||hip[1]<.45||hip[1]>.8||neck[1]<.12||elbow[1]<neck[1]||hand[1]<neck[1]||elbow[1]>hip[1]+.02||hand[1]>hip[1]+.02||Math.hypot(elbow[0]-hand[0],elbow[1]-hand[1])<.07)return null;
- return {kind:'guitar',hip:[...hip],neck:[...neck],elbow:[...elbow],hand:[...hand]};
+ const face=cleanFace(value.face,neck[1]);
+ return {kind:'guitar',hip:[...hip],neck:[...neck],elbow:[...elbow],hand:[...hand],...(face?{face}:{})};
+}
+// Facial artwork is opt-in for a calibrated pose, not inherited from the standing rig.
+function cleanFace(value,neckY){
+ const r=value?.mouth;
+ if(!Array.isArray(r)||r.length!==4||!r.every(Number.isFinite))return null;
+ const [x,y,w,h]=r;
+ if(x<0||y<0||w<.035||w>.6||h<.02||h>.25||x+w>1||y+h>1||y+h>neckY+.025)return null;
+ return {mouth:[...r]};
+}
+// Render to a reusable full-pose scratch canvas, so mouth and body share the same mesh.
+// Fade the rectangular patch edges into the pose. Silence returns the untouched image.
+function paintPreparedFace(canvas,patchCanvas,im,atlas,patches,name,face){
+ const w=im.naturalWidth||im.width,h=im.naturalHeight||im.height;
+ const src=patches?.[name]?.source,r=face?.mouth;
+ if(!name||!atlas||!Array.isArray(src)||src.length!==4||!Array.isArray(r)||r.length!==4||!w||!h)return im;
+ const [sx,sy,sw,sh]=src,aw=atlas.naturalWidth||atlas.width,ah=atlas.naturalHeight||atlas.height;
+ if(!src.every(Number.isFinite)||sx<0||sy<0||sw<=0||sh<=0||sx+sw>aw||sy+sh>ah)return im;
+ if(patchCanvas.width!==sw)patchCanvas.width=sw;if(patchCanvas.height!==sh)patchCanvas.height=sh;
+ const pg=patchCanvas.getContext('2d');
+ pg.save();pg.clearRect(0,0,sw,sh);pg.drawImage(atlas,sx,sy,sw,sh,0,0,sw,sh);
+ pg.globalCompositeOperation='destination-in';
+ for(const [x,y] of [[sw,0],[0,sh]]){
+  const gradient=pg.createLinearGradient(0,0,x,y);
+  gradient.addColorStop(0,'transparent');gradient.addColorStop(.1,'black');
+  gradient.addColorStop(.9,'black');gradient.addColorStop(1,'transparent');
+  pg.fillStyle=gradient;pg.fillRect(0,0,sw,sh);
+ }
+ pg.restore();
+ if(canvas.width!==w)canvas.width=w;if(canvas.height!==h)canvas.height=h;
+ const g=canvas.getContext('2d');g.clearRect(0,0,w,h);g.drawImage(im,0,0,w,h);
+ g.drawImage(patchCanvas,r[0]*w,r[1]*h,r[2]*w,r[3]*h);
+ return canvas;
 }
 function cleanPoses(input,available){
  const out={};
@@ -30,6 +63,6 @@ function geometry(standingHeight,ratio,w,h){
  const height=standingHeight*ratio/100;
  return {w:height*w/h,h:height,y:standingHeight/2-height};
 }
-const api={slots,names,defaults,cleanPerformance,cleanPoses,actions,poseAt,geometry};
+const api={slots,names,defaults,cleanPerformance,cleanFace,paintPreparedFace,cleanPoses,actions,poseAt,geometry};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.NeoPoses=api;
 })(typeof window==='undefined'?globalThis:window);
