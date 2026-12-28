@@ -47,3 +47,32 @@ assert.ok(expanded[0][0]<0&&expanded[0][1]<0&&expanded[1][0]>100&&expanded[2][1]
 assert.deepEqual(meshClip(tri,0),tri);
 assert.ok(meshClip([[0,0],[.0001,10],[.01,0]],1).flat().every(Number.isFinite));
 console.log('Mesh clip overlap: expanded shared edges and finite narrow triangles passed');
+const {idleEligible,idleFrame,idleVertex,drawIdle}=require('../templates/director-motion.js');
+const idleRig={width:1059,height:1436,id:'rig',im:{},face:{},patches:{ah:{at:[430,304,200,103],source:[400,0,200,103]}}};
+assert.equal(idleEligible('idle',0),true);
+assert.equal(idleEligible('wave-left',2.2),true);
+for(const action of ['walk','guitar','point-left','sit','wave-right'])assert.equal(idleEligible(action,1),false);
+assert.equal(idleEligible('idle',0,false),false);assert.equal(idleEligible('idle',0,true,'Bounce'),false);
+assert.equal(idleFrame(idleRig,0,'a',0),null);
+const bands=idleFrame(idleRig,1,'a',.45);
+assert.deepEqual(bands,idleFrame(idleRig,1,'a',.45));assert.notDeepEqual(bands,idleFrame(idleRig,1,'b',.45));
+assert.deepEqual(idleVertex([357,1300],bands),[357,1300]);
+assert.deepEqual(idleVertex([700,1436],bands),[700,1436]);
+for(let t=0;t<20;t+=.05){
+ const a=idleFrame(idleRig,t,'a',1);
+ assert.ok(a.every(b=>b.scale>.9&&b.scale<1.1));
+ for(let i=1;i<a.length;i++){
+  const x=400,y=a[i].y;
+  near(x+a[i-1].shear*y+a[i-1].tx,x+a[i].shear*y+a[i].tx);
+  near(a[i-1].scale*y+a[i-1].ty,a[i].scale*y+a[i].ty);
+ }
+ // Face preserves its original geometry, while feet are stationary.
+ near(distance(idleVertex([450,304],a),idleVertex([630,407],a)),distance([450,304],[630,407]));
+ assert.deepEqual(idleVertex([400,1300],a),[400,1300]);
+}
+const calls=[],g={save(){},restore(){},transform(...v){calls.push(['transform',...v])},drawImage(...v){calls.push(['image',...v])}};
+assert.equal(drawIdle(g,idleRig,1,'a',.45,['ah']),true);
+assert.equal(calls.filter(c=>c[0]==='image'&&c[1]===idleRig.im).length,bands.length);
+assert.equal(calls.filter(c=>c[0]==='image'&&c[1]===idleRig.face).length,1);
+assert.equal(drawIdle(g,idleRig,1,'a',0),false);
+console.log('Universal idle: independent repeatable motion, planted feet, rigid face, shared band edges and action exclusions passed');

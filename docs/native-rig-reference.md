@@ -256,3 +256,13 @@ The existing Auto Blink checkbox disables the behaviour. Characters with
 existing blink artwork work automatically. A replacement guitar pose requires
 reviewed eye rectangles (left/right x,y,w,h percentages) to map existing
 closed-eye art safely; missing rectangles leave the original eyes unchanged.
+
+### Automatic idle movement in Director
+
+Standing rigged characters automatically have gentle breathing and weight shift
+with independent timing. Toggle **Auto idle movement** per character in Layers;
+the existing **Body motion** slider sets the intensity (0 disables it). The
+face and body share the same transformation, with the lower body held still.
+This also works on rigs without authored limb motion. Walk, guitar, other
+explicit actions, attached pose artwork, and custom layer movement take priority.
+It is a subtle raster deformation, not a native Adobe skeleton animation.

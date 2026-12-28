@@ -258,6 +258,56 @@ function drawArm(g,p,pose){
   for(const tri of [[a,b,c],[a,c,d]])triangle(g,p.sprite,tri,tri.map(v=>armVertex(add(v,[x,y]),p,pose)));
  }
 }
+// Subtle idle movement for ANY standing rig, including rigs without native
+// motion sprites. Horizontal bands share their edges; the head is translated
+// rigidly, the torso tapers to rest, and the lower body is not transformed.
+function idleEligible(action,time,enabled=true,fx='Still'){
+ return enabled&&fx==='Still'&&(action==='idle'||(typeof action==='string'&&action.startsWith('wave-')&&time>=2.1));
+}
+function idleFrame(rig,time,identity,strength=.45){
+ const w=rig?.width,h=rig?.height;
+ if(!Number.isFinite(w)||!Number.isFinite(h)||w<2||h<8||!Number.isFinite(time)||!Number.isFinite(strength)||strength<=0)return null;
+ const gain=clamp(strength,0,1);
+ let hash=2166136261;
+ for(const c of String(identity??rig.id??'actor'))hash=Math.imul(hash^c.charCodeAt(0),16777619);
+ const seed=(hash>>>0)/4294967296,phase=seed*2*Math.PI;
+ const sway=h*.012*gain*(.72*Math.sin(time*(1.1+seed*.28)+phase)+.28*Math.sin(time*.55+phase*2));
+ const lift=-h*.0075*gain*(.75*Math.sin(time*(1.65+seed*.32)+phase)+.25*Math.sin(time*2.9+phase));
+ // The rigid head includes all known face artwork, even with larger faces.
+ const faceBottom=Math.max(0,...Object.values(rig.patches||{}).map(p=>Array.isArray(p.at)&&p.at.length===4&&p.at.every(Number.isFinite)?(p.at[1]+p.at[3])/h:0));
+ if(faceBottom>.63)return null; // unusual full-height/low face: don't distort it
+ const head=Math.round(h*clamp(Math.max(.32,faceBottom+.035),.32,.66));
+ const anchor=Math.min(h-1,Math.max(Math.round(h*.66),head+Math.round(h*.16)));
+ const mid=Math.round((head+anchor)/2);
+ const points=[{y:0,dx:sway,dy:lift},{y:head,dx:sway,dy:lift},{y:mid,dx:sway*.42,dy:lift*.38},{y:anchor,dx:0,dy:0},{y:h,dx:0,dy:0}];
+ return points.slice(0,-1).flatMap((a,i)=>{
+  const b=points[i+1],size=b.y-a.y;if(size<=0)return [];
+  const shear=(b.dx-a.dx)/size,scale=1+(b.dy-a.dy)/size;
+  return [{y:a.y,height:size,shear,scale,tx:a.dx-shear*a.y,ty:a.dy-(scale-1)*a.y}];
+ });
+}
+function idleVertex(v,bands){
+ const b=bands?.find(x=>v[1]>=x.y&&v[1]<=x.y+x.height);
+ return b?[v[0]+b.shear*v[1]+b.tx,b.scale*v[1]+b.ty]:v.slice();
+}
+function drawIdle(g,rig,time,identity,strength,overlays=[]){
+ const bands=idleFrame(rig,time,identity,strength);
+ if(!bands||!rig.im)return false;
+ for(const b of bands){
+  g.save();g.transform(1,0,b.shear,b.scale,b.tx,b.ty);
+  g.drawImage(rig.im,0,b.y,rig.width,b.height,0,b.y,rig.width,b.height);
+  // Draw the exact portion of each face patch in the same coordinate strip.
+  // Blink and mouth remain registered with the moving head.
+  for(const name of overlays){
+   const p=rig.patches?.[name];if(!p||!rig.face)continue;
+   const [x,y,w,h]=p.at,[sx,sy,sw,sh]=p.source;
+   const top=Math.max(y,b.y),bottom=Math.min(y+h,b.y+b.height);
+   if(bottom>top&&h>0)g.drawImage(rig.face,sx,sy+(top-y)*sh/h,sw,(bottom-top)*sh/h,x,top,w,bottom-top);
+  }
+  g.restore();
+ }
+ return true;
+}
 function draw(g,rig,action,t,options={}){
  const motion=rig.motion;if(action==='guitar')return drawPerformance(g,rig,t,options);if(!motion||!motion.actions.includes(action)||action==='idle'||(action.startsWith('wave-')&&t>=2.1))return false;
  // Whole-body transform is shared with facial overlays; only limbs deform.
@@ -334,6 +384,6 @@ function travelAction(state,cues,time,allowed,rigId){
  if((cues||[]).some(c=>c&&Number.isFinite(c.t)&&c.t>=last.end-1e-5&&c.t<=time))return ordinary;
  return {action:'idle',time:0};
 }
-const api={cueAt,meshClip,gaitTarget,gaitFrame,legPose,legVertex,armPose,armVertex,gestureActions,draw,strideSpeed,travelAt,travelAction,travelDuration,travelDistanceTime,travelIntegral,guitarLayout,reachArm,performanceFrame,upperTransform,posePerformanceVertex,drawPosePerformance};
+const api={cueAt,meshClip,gaitTarget,gaitFrame,legPose,legVertex,armPose,armVertex,gestureActions,draw,strideSpeed,travelAt,travelAction,travelDuration,travelDistanceTime,travelIntegral,guitarLayout,reachArm,performanceFrame,upperTransform,posePerformanceVertex,drawPosePerformance,idleEligible,idleFrame,idleVertex,drawIdle};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.NeoMotion=api;
 })(typeof window==='undefined'?globalThis:window);
