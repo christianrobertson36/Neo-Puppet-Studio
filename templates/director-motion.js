@@ -14,29 +14,56 @@ function cueAt(cues,t,actions){
  for(const c of cues||[])if(c&&Number.isFinite(c.t)&&c.t>=0&&c.t<=t&&typeof c.action==='string'&&(!last||c.t>=last.t))last=c;
  return last&&actions.includes(last.action)?{action:last.action,time:Math.max(0,t-last.t)}:{action:'idle',time:0};
 }
+const CYCLE=1.12,STANCE=.56;
+function gaitTarget(p,t,side,options={}){
+ const length=dist(p.pivot,p.joint)+dist(p.joint,p.end),step=options.step??.087*length;
+ const phase=options.phase??t,u=((phase/CYCLE+(side==='left'?.5:0))%1+1)%1;
+ const swing=u>=STANCE,q=swing?(u-STANCE)/(1-STANCE):u/STANCE;
+ const strength=options.strength??smooth(t/.3);
+ return {dx:step*(swing?2*smooth(q)-1:1-2*q)*strength*(options.direction===-1?-1:1),
+  lift:swing?.10*length*Math.sin(Math.PI*q)*strength:0,swing};
+}
 function legPose(p,t,side,bob,options={}){
  const hip=p.pivot,knee=p.joint,ankle=p.end;
  const a=dist(hip,knee),b=dist(knee,ankle);
  if(a<2||b<2||t<=.001)return null;
- // Alternating stance/swing. Solve both bone lengths without scaling.
- const u=(t/1.12+(side==='left'?.5:0))%1;
- const swing=u>=.56, q=swing?(u-.56)/.44:u/.56;
- const step=.087*(a+b),dx=step*(swing?2*smooth(q)-1:1-2*q);
- const lift=swing?.078*(a+b)*Math.sin(Math.PI*q):0;
- const strength=options.strength??smooth(t/.3);
- const target=[ankle[0]+dx*strength*(options.direction===-1?-1:1),ankle[1]-lift*strength-bob];
+ const goal=gaitTarget(p,t,side,options),target=[ankle[0]+goal.dx,ankle[1]-goal.lift-bob];
  let d=dist(hip,target),dir=angle(hip,target);
- d=clamp(d,Math.abs(a-b)+.01,a+b-.01);
+ d=clamp(d,Math.abs(a-b)+.0001,a+b-.0001);
  const end=[hip[0]+Math.cos(dir)*d,hip[1]+Math.sin(dir)*d];
  const restCross=(knee[0]-hip[0])*(ankle[1]-hip[1])-(knee[1]-hip[1])*(ankle[0]-hip[0]);
- // Prefer the authored bend direction; a straight leg bends forwards.
+ // Keep the authored knee bend; preserve both lengths and an unscaled shoe.
  const bend=restCross<-.01?1:-1;
  const ar=dir+bend*Math.acos(clamp((a*a+d*d-b*b)/(2*a*d),-1,1));
  const next=[hip[0]+a*Math.cos(ar),hip[1]+a*Math.sin(ar)];
- return {knee:next,ankle:end,upper:ar-angle(hip,knee),lower:angle(next,end)-angle(knee,ankle)};
+ return {knee:next,ankle:end,upper:ar-angle(hip,knee),lower:angle(next,end)-angle(knee,ankle),swing:goal.swing};
+}
+function gaitFrame(parts,height,t,options={}){
+ const legs=['left leg','right leg'].map(name=>(parts||[]).find(p=>p.name===name&&p.pivot&&p.joint&&p.end));
+ const duration=options.duration,ramp=Number.isFinite(duration)?Math.min(.3,duration/2):.3;
+ const strength=Math.min(smooth(t/Math.max(.001,ramp)),Number.isFinite(duration)?smooth((duration-t)/Math.max(.001,ramp)):1);
+ const step=legs.every(Boolean)?legs.map(p=>dist(p.pivot,p.joint)+dist(p.joint,p.end)).reduce((a,b)=>a+b,0)/2*.087:undefined;
+ const phase=Number.isFinite(duration)?travelIntegral(t,duration):t;
+ const state={strength,phase,step,direction:options.direction};
+ // One shared body displacement makes both ankle targets reachable without scaling limbs.
+ // On a level stage the stance ankle stays at its original ground line.
+ let bob=height*.009*strength*(.65+.35*Math.cos(4*Math.PI*phase/CYCLE));
+ for(const p of legs.filter(Boolean)){
+  const side=p.name.split(' ')[0],target=gaitTarget(p,t,side,state);
+  const length=dist(p.pivot,p.joint)+dist(p.joint,p.end)-.001;
+  const x=p.end[0]+target.dx-p.pivot[0];
+  const limit=Math.sqrt(Math.max(0,length*length-x*x));
+  const needed=p.end[1]-target.lift-p.pivot[1]-limit;
+  bob=Math.max(bob,needed,0);
+ }
+ return {...state,bob};
 }
 function legVertex(v,p,pose){
- const upper=rotate(v,p.pivot,pose.upper);
+ const rotated=rotate(v,p.pivot,pose.upper);
+ // Preserve the upper attachment pixels under the jacket; transition into the rotating thigh.
+ const axis=sub(p.joint,p.pivot),length=Math.max(.001,dist(p.pivot,p.joint));
+ const along=((v[0]-p.pivot[0])*axis[0]+(v[1]-p.pivot[1])*axis[1])/length;
+ const upper=mix(v,rotated,smooth(along/(length*.20)));
  const lower=add(rotate(v,p.joint,pose.lower),sub(pose.knee,p.joint));
  const foot=add(v,sub(pose.ankle,p.end));
  const blend=Math.max(5,dist(p.pivot,p.joint)*.12);
@@ -71,6 +98,22 @@ function gestureActions(motion){
  for(const p of motion?.parts||[])if(p.name.endsWith('arm')&&p.pivot&&p.joint&&p.end&&dist(p.pivot,p.joint)>2&&dist(p.joint,p.end)>2)result.add('point-'+p.name.split(' ')[0]);
  return [...result];
 }
+// Adjacent anti-aliased triangle clips otherwise leave translucent hairline cracks.
+// Expand only the clipping polygon by about one screen pixel; the original affine
+// texture mapping and joint geometry are unchanged.
+function meshClip(points,padding){
+ const [a,b,c]=points,cross=(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+ if(Math.abs(cross)<1e-7||!Number.isFinite(padding)||padding<=0)return points;
+ const sign=cross>0?1:-1;
+ const normals=points.map((v,i)=>{const next=points[(i+1)%3],dx=next[0]-v[0],dy=next[1]-v[1],len=Math.hypot(dx,dy)||1;return [sign*dy/len,-sign*dx/len]});
+ return points.map((v,i)=>{
+  const p=normals[(i+2)%3],n=normals[i],d=Math.max(.05,1+p[0]*n[0]+p[1]*n[1]);
+  let ox=(p[0]+n[0])*padding/d,oy=(p[1]+n[1])*padding/d;
+  const len=Math.hypot(ox,oy),cap=padding*4;
+  if(len>cap){ox*=cap/len;oy*=cap/len}
+  return [v[0]+ox,v[1]+oy];
+ });
+}
 function triangle(g,im,source,dest){
  const [a,b,c]=source,[x,y,z]=dest;
  const den=(b[0]-a[0])*(c[1]-a[1])-(c[0]-a[0])*(b[1]-a[1]);if(Math.abs(den)<1e-6)return;
@@ -78,7 +121,9 @@ function triangle(g,im,source,dest){
  const C=((b[0]-a[0])*(z[0]-x[0])-(c[0]-a[0])*(y[0]-x[0]))/den;
  const B=((y[1]-x[1])*(c[1]-a[1])-(z[1]-x[1])*(b[1]-a[1]))/den;
  const D=((b[0]-a[0])*(z[1]-x[1])-(c[0]-a[0])*(y[1]-x[1]))/den;
- g.save();g.beginPath();g.moveTo(...x);g.lineTo(...y);g.lineTo(...z);g.closePath();g.clip();
+ const m=g.getTransform?.(),scale=m?Math.max(.03,Math.min(Math.hypot(m.a,m.b),Math.hypot(m.c,m.d))):1;
+ const [ca,cb,cc]=meshClip(dest,Math.min(12,1.15/scale));
+ g.save();g.beginPath();g.moveTo(...ca);g.lineTo(...cb);g.lineTo(...cc);g.closePath();g.clip();
  g.transform(A,B,C,D,x[0]-A*a[0]-C*a[1],x[1]-B*a[0]-D*a[1]);g.drawImage(im,0,0);g.restore();
 }
 function drawLeg(g,im,p,pose){
@@ -105,16 +150,15 @@ function drawArm(g,p,pose){
 function draw(g,rig,action,t,options={}){
  const motion=rig.motion;if(!motion||!motion.actions.includes(action)||action==='idle'||(action.startsWith('wave-')&&t>=2.1))return false;
  // Whole-body transform is shared with facial overlays; only limbs deform.
- const walk=action==='walk',ramp=Number.isFinite(options.duration)?Math.min(.3,options.duration/2):.3;
- const strength=walk?Math.min(smooth(t/Math.max(.001,ramp)),Number.isFinite(options.duration)?smooth((options.duration-t)/Math.max(.001,ramp)):1):1;
- if(walk&&strength<=.0001)return false;
- const bob=walk?rig.height*.012*strength*(.6+.4*Math.cos(4*Math.PI*t/1.12)):0;
+ const walk=action==='walk',gait=walk?gaitFrame(motion.parts,rig.height,t,options):null;
+ const strength=gait?.strength??1;if(walk&&strength<=.0001)return false;
+ const bob=gait?.bob??0;
  // Use actual artwork rather than a resized full-image crop for every limb.
  for(const p of motion.parts){
   const [u,v,w,h]=p.source,[x,y]=p.at;
   const side=p.name.split(' ')[0];
   if(walk&&p.name.endsWith('leg')&&p.joint&&p.end){
-   const pose=legPose(p,t,side,bob,{strength,direction:options.direction});
+   const pose=legPose(p,t,side,bob,gait);
    if(pose){g.save();g.translate(0,bob);drawLeg(g,motion.im,p,pose);g.restore();continue}
   }
   if(p.name.endsWith('arm')&&p.sprite&&(action==='point-'+side||action==='wave-'+side)){
@@ -122,7 +166,7 @@ function draw(g,rig,action,t,options={}){
   }
   let turn=0;
   if(p.pivot&&p.name.endsWith('arm')){
-   if(walk)turn=(side==='left'?1:-1)*.13*Math.sin(2*Math.PI*t/1.12)*strength;
+   if(walk)turn=(side==='left'?1:-1)*.13*Math.sin(2*Math.PI*gait.phase/CYCLE)*strength;
    else if(action==='wave-'+side){
     const envelope=smooth(t/.32)*smooth((2.1-t)/.4);
     turn=(side==='left'?-1:1)*envelope*(.85+.22*Math.sin(t*12));
@@ -140,7 +184,7 @@ function strideSpeed(parts,pixelScale){
  if(!Number.isFinite(pixelScale)||pixelScale<=0||legs.some(p=>!p?.pivot||!p.joint||!p.end))return 0;
  const lengths=legs.map(p=>dist(p.pivot,p.joint)+dist(p.joint,p.end));
  // Match the linear backwards ankle travel during stance to forward stage travel.
- return lengths.reduce((a,b)=>a+b,0)/2*.174/(1.12*.56)*pixelScale;
+ return lengths.reduce((a,b)=>a+b,0)/2*.174/(CYCLE*STANCE)*pixelScale;
 }
 function travelDistanceTime(duration){
  return duration>0?duration-Math.min(.3,duration/2):0;
@@ -179,6 +223,6 @@ function travelAction(state,cues,time,allowed,rigId){
  if((cues||[]).some(c=>c&&Number.isFinite(c.t)&&c.t>=last.end-1e-5&&c.t<=time))return ordinary;
  return {action:'idle',time:0};
 }
-const api={cueAt,legPose,legVertex,armPose,armVertex,gestureActions,draw,strideSpeed,travelAt,travelAction,travelDuration,travelDistanceTime,travelIntegral};
+const api={cueAt,meshClip,gaitTarget,gaitFrame,legPose,legVertex,armPose,armVertex,gestureActions,draw,strideSpeed,travelAt,travelAction,travelDuration,travelDistanceTime,travelIntegral};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.NeoMotion=api;
 })(typeof window==='undefined'?globalThis:window);

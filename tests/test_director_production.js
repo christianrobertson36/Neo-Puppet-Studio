@@ -21,3 +21,16 @@ const withAudio=script+'\nAUDIO 1 | Boss | Audio/Clip_boss.bin | 85\nAUDIO 1 | -
 const audioPlan=P.compileScript(withAudio,name=>({name,rig:name}),()=>String(++n),()=>['idle','wave-right'],()=>['front'])[0];
 assert.equal(audioPlan.audio[0].actorId,audioPlan.actors[0].id);assert.equal(audioPlan.audio[0].volume,.85);assert.equal(audioPlan.audio[1].actorId,'');
 assert.throws(()=>P.parseScript(script+'\nAUDIO 1 | - | ../bad.bin | 100'),/saved clip/);
+const tracker=P.voiceTracker();
+assert.equal(tracker.update({rms:0,ratio:0},3,0),-1);
+assert.equal(tracker.update({rms:.2,ratio:1.2},3,.06),0);
+assert.equal(tracker.update({rms:.2,ratio:.1},3,.10),0,'hold to avoid rapid flicker');
+assert.equal(tracker.update({rms:.2,ratio:.1},3,.18),2);
+tracker.update({rms:0,ratio:0},3,.20);assert.equal(tracker.update({rms:0,ratio:0},3,.26),-1);
+assert.equal(tracker.update({rms:0,ratio:0},3,.01),-1,'seek clears old pose');
+assert.equal(P.chooseMouth(0,{oh:{}}),'oh');assert.equal(P.chooseMouth(5,{ah:{}}),null);assert.equal(P.chooseMouth(3,{}),null);
+for(const rate of [44100,48000]){
+ const bins=new Uint8Array(1024);for(let i=0;i<bins.length;i++){const hz=i*rate/2048;bins[i]=hz>=1250&&hz<=3000?160:hz>=220&&hz<=950?80:0}
+ const f=P.voiceFeatures(new Float32Array(2048).fill(.15),bins,rate,2048);assert.ok(Math.abs(f.rms-.15)<1e-6);assert.ok(f.ratio>1.9&&f.ratio<2.1);
+}
+console.log('Voice tracking: silence, hold time, seek reset, sample-rate independent features and safe slot fallback passed');

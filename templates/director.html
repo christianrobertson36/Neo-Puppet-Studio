@@ -97,13 +97,18 @@ if(q('hwalkvoice').checked){g.save();g.translate(0,hip);g.rotate(.012*s(2*t));g.
 arm(t,false)}
 const boxes=[[90,260,360,150],[608,156,292,348],[160,671,220,235],[578,673,349,230],[80,1124,375,254],[579,1162,344,151]]
 function analyse(now){
-if(!paused&&now-mouthTime>90){mouthTime=now
-if(an&&!song.paused){an.getFloatTimeDomainData(buf);an.getByteFrequencyData(band)
-let rms=0;for(let v of buf)rms+=v*v
-beat=Math.min(1,Math.sqrt(rms/buf.length)*Number(q('hsens').value))
-let ratio=band.slice(50,115).reduce((a,b)=>a+b)/65/(1+band.slice(9,39).reduce((a,b)=>a+b)/30)
-pose=beat<.09?-1:beat<.18?5:ratio>.94?0:ratio<.46?2:beat>.8?1:beat>.48?4:3
-}else if(!song.src){pose=[-1,0,3,1,4,2,5,-1,3,4,1,0,-1,2][Math.floor(phase*1.45)%14]}else pose=-1}
+ if(!paused&&now-mouthTime>40){mouthTime=now;
+  if(an&&!song.paused&&!song.ended){
+   an.getFloatTimeDomainData(buf);an.getByteFrequencyData(band);
+   const features=NeoProduction.voiceFeatures(buf,band,ctx.sampleRate,an.fftSize);
+   beat=Math.min(1,features.rms*Number(q('hsens').value));
+   pose=masterVoice.update(features,Number(q('hsens').value),now/1000);
+  }else{
+   masterVoice.reset();beat=0;
+   // Preserve the old manual Sid preview, but never animate fictional speech in a silent film.
+   pose=!song.src&&!readyDesk?[-1,0,3,1,4,2,5,-1,3,4,1,0,-1,2][Math.floor(phase*1.45)%14]:-1;
+  }
+ }
 }
 let energy=0,prevPhase=-1
 const motionSlider=q('bodyMotion')
@@ -406,7 +411,7 @@ function paintSet(front){
   const overlay=name=>{const p=rig.patches[name];if(!p)return;const [x,y,pw,ph]=p.at;
    g.drawImage(rig.face,...p.source,-W/2+x*W/w,-H/2+(y+(motionResult?.bob||0))*H/h,pw*W/w,ph*H/h)};
   // Director's existing amplitude/spectral heuristic, not Adobe phoneme recognition.
-  const mouthPose=actorMouth(a);if(a.rigVoice!==false&&mouthPose>=0)overlay(['ah','oh','w-oo','ee','l','m'][mouthPose]);
+  const mouthPose=actorMouth(a);const mouthName=P.chooseMouth(mouthPose,rig.patches);if(a.rigVoice!==false&&mouthName)overlay(mouthName);
   if(a.rigBlink!==false&&((phase/5+items.indexOf(a)*.73)%4.2)<.13){overlay('left blink');overlay('right blink')}
  }
  g.restore()
@@ -583,6 +588,7 @@ pics.forEach(im=>im.remove());pics=imgs;for(let im of pics)main.prepend(im);show
 if(save&&db)db.transaction('angles','readwrite').objectStore('angles').put(a,'sid')}
 let film=[],shot=0,clock=0,playing=false,epoch=0,making=false,soundFile,soundPath,poseSheet,files=[],assets=new Map(),paths=new Map(),rigs=new Map(),viewSets=new Map(),posePresets=new Map(),readyDesk=false
 const P=NeoProduction,outputCanvas=document.createElement('canvas'),outputG=outputCanvas.getContext('2d');
+const masterVoice=P.voiceTracker();
 let triggerMap=P.cleanKeys(),audioBuffers=new Map(),clipNodes=[],clipLoading=false,productionBusy=false,playVersion=0,audioBus;
 try{triggerMap=P.cleanKeys(JSON.parse(localStorage.getItem('neo.triggers')||'{}'))}catch{}
 const note=s=>q('notice').textContent=s,uid=()=>Date.now()+'_'+Math.random().toString(36).slice(2,8),safeName=s=>s.replace(/[^a-z0-9_-]/ig,'_').slice(0,36)||'Film',base=i=>film.slice(0,i).reduce((n,v)=>n+v.len,0),endFilm=()=>base(film.length),cur=()=>film[shot]
@@ -948,6 +954,7 @@ function initAudio(){
  buf=new Float32Array(2048);band=new Uint8Array(1024);
 }
 function stopClips(){
+ masterVoice.reset();pose=-1;beat=0;
  for(const n of clipNodes){try{n.source.stop()}catch{}try{n.source.disconnect();n.analyser.disconnect();n.gain.disconnect()}catch{}}
  clipNodes=[];
 }
@@ -963,7 +970,7 @@ async function startClips(seek,version){
   const source=ctx.createBufferSource(),analyser=ctx.createAnalyser(),gain=ctx.createGain();
   source.buffer=buffer;analyser.fftSize=2048;gain.gain.value=Math.max(0,Math.min(1,c.volume));
   source.connect(analyser);analyser.connect(gain);gain.connect(audioBus);
-  clipNodes.push({source,analyser,gain,sceneIndex:i,clip:c,float:new Float32Array(2048),freq:new Uint8Array(1024)});
+  clipNodes.push({source,analyser,gain,sceneIndex:i,clip:c,float:new Float32Array(2048),freq:new Uint8Array(1024),voice:P.voiceTracker(),lastVoiceTime:null,lastPose:-1});
   source.start(anchor+window.delay,window.offset,window.duration);
  }
 }
@@ -973,9 +980,11 @@ function actorMouth(a){
  const node=clipNodes.find(n=>n.sceneIndex===shot&&n.clip.actorId===a.id&&active.includes(n.clip)&&n.gain.gain.value>0);
  if(node){
   node.analyser.getFloatTimeDomainData(node.float);node.analyser.getByteFrequencyData(node.freq);
-  const rms=Math.sqrt(node.float.reduce((n,v)=>n+v*v,0)/node.float.length);
-  const ratio=node.freq.slice(50,115).reduce((a,b)=>a+b)/65/(1+node.freq.slice(9,39).reduce((a,b)=>a+b)/30);
-  return P.mouth(rms,ratio,Number(q('hsens').value));
+  const now=ctx.currentTime;
+  if(node.lastVoiceTime!==null&&now-node.lastVoiceTime<.04)return node.lastPose;
+  node.lastVoiceTime=now;
+  node.lastPose=node.voice.update(P.voiceFeatures(node.float,node.freq,ctx.sampleRate,node.analyser.fftSize),Number(q('hsens').value),now);
+  return node.lastPose;
  }
  if(s?.dialogue?.length||s?.audioClips?.some(c=>c.actorId)){
   if(!speech.some(d=>d.actorId===a.id)||active.some(c=>c.actorId===a.id))return -1;

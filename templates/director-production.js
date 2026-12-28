@@ -32,6 +32,46 @@ function mouth(rms,ratio,sensitivity){
  const energy=Math.min(1,rms*sensitivity);
  return energy<.09?-1:energy<.18?5:ratio>.94?0:ratio<.46?2:energy>.8?1:energy>.48?4:3;
 }
+// Approximate vocal shapes from signal energy and frequency bands. This is not ASR.
+const visemes=['ah','oh','w-oo','ee','l','m'];
+const fallbacks={ah:['ah','oh','ee','uh'],oh:['oh','w-oo','ah','uh'],'w-oo':['w-oo','oh','uh','ah'],ee:['ee','s','ah','l'],l:['l','d','ee','ah'],m:['m','f']};
+function chooseMouth(index,patches){
+ if(!Number.isInteger(index)||index<0||index>=visemes.length)return null;
+ return fallbacks[visemes[index]].find(k=>Object.hasOwn(patches||{},k))||null;
+}
+function voiceFeatures(samples,spectrum,sampleRate,fftSize){
+ let sum=0;for(const v of samples||[])sum+=v*v;
+ const rms=Math.sqrt(sum/Math.max(1,samples?.length||0));
+ const band=(low,high)=>{
+  if(!spectrum?.length||!finite(sampleRate)||!finite(fftSize)||sampleRate<=0||fftSize<=0)return 0;
+  const start=Math.max(0,Math.ceil(low*fftSize/sampleRate)),end=Math.min(spectrum.length,Math.floor(high*fftSize/sampleRate)+1);
+  let power=0;for(let i=start;i<end;i++)power+=spectrum[i];return power/Math.max(1,end-start);
+ };
+ const lower=band(220,950),upper=band(1250,3000);
+ return {rms,ratio:upper/(1+lower)};
+}
+function voiceTracker(){
+ let lastTime=null,energy=0,shape=-1,changedAt=0,belowSince=null;
+ return {
+  reset(){lastTime=null;energy=0;shape=-1;changedAt=0;belowSince=null},
+  update(features,sensitivity,time){
+   if(!finite(time)||!finite(features?.rms)||!finite(features?.ratio)||!finite(sensitivity))return -1;
+   if(lastTime!==null&&time<lastTime){this.reset()}
+   const dt=lastTime===null?.06:Math.max(0,Math.min(.25,time-lastTime));lastTime=time;
+   const raw=Math.max(0,Math.min(1,features.rms*Math.max(0,sensitivity)));
+   // Fast attack, slightly slower release. Explicit silence closes the mouth.
+   const smoothing=1-Math.exp(-dt/(raw>energy?.035:.065));
+   energy+=(raw-energy)*smoothing;
+   if(raw<.055){if(belowSince===null)belowSince=time;if(time-belowSince>=.055){shape=-1;changedAt=time;return shape}}
+   else belowSince=null;
+   const candidate=mouth(energy,features.ratio,1);
+   if(shape===-1&&candidate>=0&&raw>=.09||candidate===-1&&raw<.055||candidate!==shape&&time-changedAt>=.095){
+    shape=candidate;changedAt=time;
+   }
+   return shape;
+  }
+ };
+}
 function clipWindow(clip,seek,total){
  const start=Math.max(clip.t,seek),end=Math.min(clip.t+clip.duration,total);
  if(end<=start)return null;
@@ -89,6 +129,6 @@ function compileScript(text,resolve,makeId,actionsAt,viewKeys){
   return {name:s.name,len:s.len,actors,dialogue:s.dialogue.map(({alias,...d})=>({...d,actorId:aliases.get(alias).id})),audio:s.audio.map(({alias,...c})=>({...c,actorId:alias==='-'?'':aliases.get(alias).id}))};
  });
 }
-const api={presets,keys,actionNames,formats,format,cleanKeys,addActions,activeAt,mouth,clipWindow,parseScript,compileScript};
+const api={presets,keys,actionNames,formats,format,cleanKeys,addActions,activeAt,mouth,voiceFeatures,voiceTracker,chooseMouth,clipWindow,parseScript,compileScript};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.NeoProduction=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
