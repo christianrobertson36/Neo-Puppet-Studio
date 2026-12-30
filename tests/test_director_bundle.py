@@ -78,6 +78,22 @@ class PackageTests(unittest.TestCase):
             (root/project).write_text(json.dumps(obj))
             paths=B.dependencies(root,project)
             self.assertTrue({rig,image,atlas}.issubset(paths))
+    def test_scene_video_round_trip_and_invalid_type(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);source=root/'source';target=root/'target';source.mkdir();target.mkdir();folders(target)
+            project,obj=fixture(source);archive=root/'test.zip'
+            video='Scenes/Clip_test.mp4'
+            (source/video).write_bytes(b'\x00\x00\x00\x18ftypisom'+b'\x00'*20)
+            obj['shots'][0].update(scene=video,bg='Custom')
+            (source/project).write_text(json.dumps(obj))
+            B.export_bundle(source,project,archive)
+            first=B.import_bundle(target,archive)
+            self.assertEqual((target/video).read_bytes(),(source/video).read_bytes())
+            self.assertEqual(json.loads((target/first['project']).read_text()),obj)
+            (source/video).write_bytes(b'not a video container')
+            B.export_bundle(source,project,archive)
+            with self.assertRaisesRegex(ValueError,'Invalid video'):B.import_bundle(target,archive)
+            with self.assertRaises(ValueError):B.safe_path('Assets/Bad.mp4')
     def test_missing_dependency(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d);project,_=fixture(root)
