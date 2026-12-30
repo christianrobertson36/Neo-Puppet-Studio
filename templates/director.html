@@ -16,7 +16,7 @@
 <span id=hsingtools><button id=hface>Change angle</button> <label><input type=checkbox id=hportrait> Close-up</label></span> <label>＋ Soundtrack<input hidden id=hfile type=file accept="audio/*,video/mp4"></label> <audio id=hvoc controls style="vertical-align:middle;height:34px;width:255px"></audio> Sensitivity <input type=range id=hsens min=1 max=10 step=.1 value=4>
 <span class=tlmanual>Speed <input id=hpace type=range min=3 max=18 value=10></span>
 <label id=motionBox>Body motion <input type=range id=bodyMotion min=0 max=100 value=45 step=5><output id=motionNum>45%</output></label> <select id=hmood aria-label="Expression"><option>Neutral</option><option>Grin</option><option>Grit</option><option>Surprise</option></select>
-<select aria-label="Scene" id=hscene><option>Club</option><option>Green</option><option>Slate</option><option>Custom</option><option>Cutout</option></select><label>＋ Scene<input hidden type=file accept="image/png,image/jpeg,image/webp" id=hpic></label> <span class=tlmanual>Size <input id=hsize type=range min=35 max=140 value=100> Position <input id=hx type=range min=-1250 max=1250 value=0></span>
+<select aria-label="Scene" id=hscene><option>Club</option><option>Green</option><option>Slate</option><option>Custom</option><option>Cutout</option></select><label>＋ Scene<input hidden type=file accept="image/png,image/jpeg,image/webp,video/mp4,video/webm" id=hpic></label> <span class=tlmanual>Size <input id=hsize type=range min=35 max=140 value=100> Position <input id=hx type=range min=-1250 max=1250 value=0></span>
 <button id=buildSet>Layers</button><button id=xmas>Christmas room</button>
 <div hidden id=setPanel style="display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px;width:100%;background:#151821;padding:6px">
 <select aria-label="Layer" id=pick></select><label>＋ Asset<input id=asset hidden type=file multiple accept="image/png,image/jpeg,image/webp"></label>
@@ -507,7 +507,14 @@ q('setOpen').onchange=async e=>{try{
 function render(){tickFilm();tickCut();if(mode==="logo"){logo();presentFrame();frames++;return}
 g.save();g.clearRect(0,0,1920,1080)
 let cz=q('camzoom').value/100;g.translate(960,540);g.scale(cz,cz);g.translate(-960+Number(q('panX').value),-540+Number(q('panY').value));let bg=q('hscene').value,img=bg==='Custom'?scene:bg==='Club'?pics[13]:null
-if(img){let w=img.naturalWidth,h=img.naturalHeight,r=Math.max(1920/w,1080/h);g.drawImage(img,(1920-w*r)/2,(1080-h*r)/2,w*r,h*r)}
+if(!isSceneVideo(img)&&activeSceneVideo)stopSceneVideo();
+if(img){
+ if(isSceneVideo(img)){
+  syncSceneVideo(img);const f=P.format(q('exportFormat').value),w=img.videoWidth,h=img.videoHeight,r=Math.max(f.sw/w,1080/h);
+  g.fillStyle='#202838';g.fillRect(0,0,1920,1080);
+  if(img.readyState>=2&&w&&h){g.save();g.beginPath();g.rect(f.sx,0,f.sw,1080);g.clip();g.drawImage(img,960-w*r/2,540-h*r/2,w*r,h*r);g.restore()}
+ }else{let w=img.naturalWidth,h=img.naturalHeight,r=Math.max(1920/w,1080/h);g.drawImage(img,(1920-w*r)/2,(1080-h*r)/2,w*r,h*r)}
+}
 else if(bg!=='Cutout'||rec?.state==='recording'){g.fillStyle=bg==='Green'?'#00b140':'#202838';g.fillRect(0,0,1920,1080)}
 paintSet(false);g.save();g.translate(0,dySid);let k=Number(q('hsize').value)/100*.634,off=+q('hx').value
 let close=mode!=='walk'&&q('hportrait').checked
@@ -516,7 +523,18 @@ if(img&&!close&&q("sidMode").value!=="Hidden"){g.save();g.translate(960+(mode===
 if(q('sidMode').value!=='Hidden'&&pics.length>=11){if(q('sidMode').selectedIndex>=8){const im=pics[q('sidMode').selectedIndex-8];if(im)g.drawImage(im,417,0)}else poseDraw()}
 g.restore();paintSet(true);g.restore();presentFrame();frames++}
 q('hguitar').onclick=()=>{if(pics.length<14)return msg('Load Sid-Scenes.html to play guitar');idx=0;q('hportrait').checked=false;beginMotion('guitar')}
-q('hpic').onchange=async e=>{let f=e.target.files[0];if(!f)return;let im=new Image();im.src=await readSet(f);try{await im.decode();scene=im;q('hscene').value='Custom'}catch{msg('Choose a PNG or JPEG background')}}
+q('hpic').onchange=async e=>{let f=e.target.files[0];if(!f)return;
+ if(/\.(mp4|webm)$/i.test(f.name)){
+  if(!canEditProduction()){e.target.value='';return note('Pause before importing a video scene')}
+  productionBusy=true;try{
+   if(f.size>250000000)throw Error('Video scene exceeds 250 MB');
+   const path='Scenes/Clip_'+uid()+'.'+f.name.split('.').pop().toLowerCase();
+   await put(path,f);const video=await sceneAt(path);stopSceneVideo();scene=video;q('hscene').value='Custom';q('lengthS').value=Math.min(3600,video.duration);
+   rememberShot(true);jump(base(shot));updateList();note('Video scene imported • audio muted; use Soundtrack for music');
+  }catch(error){note(error.message)}finally{productionBusy=false;e.target.value=''}return;
+ }
+ let im=new Image();im.src=await readSet(f);try{await im.decode();stopSceneVideo();scene=im;q('hscene').value='Custom'}catch{msg('Choose a PNG, JPEG, MP4 or WebM background')}
+}
 q('hscene').onchange=()=>{if(q('hscene').value==='Custom'&&!scene)q('hpic').click()}
 function recordingUI(){
  const busy=recording.busy;
@@ -649,6 +667,28 @@ const note=s=>q('notice').textContent=s,uid=()=>Date.now()+'_'+Math.random().toS
 const getJSON=async path=>{let r=await fetch('/'+path);if(!r.ok)throw Error(path);return r.json()}
 async function put(path,data){let r=await fetch('/'+path,{method:'POST',headers:{'X-Neo':'studio'},body:data});if(!r.ok&&r.status!==409)throw Error(path+' '+r.status);if(!files.includes(path))files.push(path)}
 function register(im,path){paths.set(im,path);assets.set(path,im);return im}
+const isSceneVideo=im=>im instanceof HTMLVideoElement;
+let activeSceneVideo=null,sceneVideoStarting=false;
+function stopSceneVideo(){if(activeSceneVideo)activeSceneVideo.pause();activeSceneVideo=null}
+async function sceneAt(path){
+ if(!/^Scenes\/[A-Za-z0-9_-]{1,80}\.(mp4|webm)$/.test(path))return imageAt(path);
+ if(assets.has(path))return assets.get(path);
+ if(!files.includes(path))throw Error('Missing video scene: '+path);
+ const v=document.createElement('video');v.muted=true;v.defaultMuted=true;v.playsInline=true;v.preload='auto';
+ await new Promise((resolve,reject)=>{
+  const timer=setTimeout(()=>fail(),20000),done=()=>{clearTimeout(timer);v.removeEventListener('error',fail);resolve()},fail=()=>{clearTimeout(timer);v.removeEventListener('loadeddata',done);reject(Error('Cannot decode video scene: '+path))};
+  v.addEventListener('loadeddata',done,{once:true});v.addEventListener('error',fail,{once:true});v.src='/'+path;v.load();
+ });
+ if(!Number.isFinite(v.duration)||v.duration<=0)throw Error('Invalid video scene duration');
+ return register(v,path);
+}
+function syncSceneVideo(v){
+ const changed=activeSceneVideo!==v;if(changed){stopSceneVideo();activeSceneVideo=v}
+ const t=Math.max(0,Math.min(sceneTime(),Math.max(0,v.duration-.035))),run=playing&&sceneTime()<v.duration-.035;
+ if((changed||Math.abs(v.currentTime-t)>(run?.22:.045))&&!v.seeking)v.currentTime=t;
+ if(run&&v.paused&&!sceneVideoStarting&&!v.seeking){sceneVideoStarting=true;v.play().catch(()=>note('Video scene playback unavailable')).finally(()=>sceneVideoStarting=false)}
+ if(!run&&!v.paused)v.pause();
+}
 async function imageAt(path){if(assets.has(path))return assets.get(path);if(!files.includes(path)||!path.endsWith('.png'))throw Error('Missing asset');let im=new Image;im.src='/'+path;await im.decode();return register(im,path)}
 async function loadRig(path){
  if(rigs.has(path))return rigs.get(path);
@@ -846,7 +886,7 @@ function capture(){return {name:q('sceneName').value,len:Math.min(3600,Math.max(
 function frame(){return {x:+q('hx').value,y:dySid,size:+q('hsize').value,z:+q('camzoom').value,px:+q('panX').value,py:+q('panY').value,layers:items.map(a=>{a.id??=uid();return {id:a.id,x:a.x,y:a.y,size:a.size,rot:a.rot}})}}
 function rememberShot(forceBase=false){if(!readyDesk)return;items.forEach(a=>a.id??=uid());film[shot]=NeoTimeline.preserveBase(cur(),capture(),Math.max(0,clock-base(shot)),forceBase);refreshTimeline()}
 function setActor(){let v=q('sidMode').value;if(pics.length<11&&v!=='Hidden'){q('sidMode').value=v='Hidden';note('Sid artwork not loaded; other characters are available in Assets')}if(v==='Sing'&&![0,1,7].includes(idx))idx=0;mode=v==='Walk'?'walk':v==='Guitar'?'guitar':'sing';if(mode==='guitar')idx=0;q('hwalktools').hidden=mode!=='walk';q('hsingtools').hidden=mode==='walk';q('hface').hidden=mode!=='sing'}
-function showShot(i){liveMotion.clear();liveViews.clear();shot=i;let a=cur();scene=a.scene;items=a.items.map(v=>({...v}));idx=a.idx;mirror=a.mirror;q('hscene').value=a.bg;q('sceneName').value=a.name;q('lengthS').value=a.len;q('sidMode').value=a.sid;q('hmood').value=a.mood;q('hportrait').checked=a.close;setActor();applyFrame(a,a,0);refreshSet(-1);updateList()}
+function showShot(i){stopSceneVideo();liveMotion.clear();liveViews.clear();shot=i;let a=cur();scene=a.scene;items=a.items.map(v=>({...v}));idx=a.idx;mirror=a.mirror;q('hscene').value=a.bg;q('sceneName').value=a.name;q('lengthS').value=a.len;q('sidMode').value=a.sid;q('hmood').value=a.mood;q('hportrait').checked=a.close;setActor();applyFrame(a,a,0);refreshSet(-1);updateList()}
 function applyFrame(a,b,u){let mix=(a,b,k)=>a[k]+(b[k]-a[k])*u
  for(let [key,id] of Object.entries({x:'hx',size:'hsize',z:'camzoom',px:'panX',py:'panY'}))q(id).value=mix(a,b,key)
  dySid=mix(a,b,'y')
@@ -858,7 +898,7 @@ function position(t){const prior=activeView(sel());clock=Math.max(0,Math.min(end
  let v=clock-base(i),a=cur(),ks=a.keys
  if(ks.length){let left=ks.filter(k=>k.t<=v).pop()||{...a,t:0},right=ks.find(k=>k.t>v)||left;let f=right===left?0:(v-left.t)/(right.t-left.t);applyFrame(left,right,f*f*(3-2*f))}else applyFrame(a,a,0)
  phase=clock*5;displayTime();if(prior!==activeView(sel())&&sel()?.rigViews)refreshSet()}
-function halt(){playVersion++;stopClips();playing=false;song.pause();paused=true;q('filmPlay').textContent='▶ Preview';if(making){making=false;finish()}}
+function halt(){stopSceneVideo();playVersion++;stopClips();playing=false;song.pause();paused=true;q('filmPlay').textContent='▶ Preview';if(making){making=false;finish()}}
 function jump(t){liveMotion.clear();liveViews.clear();halt();position(t);if(sel()?.rigViews)refreshSet();if(song.src&&song.readyState)song.currentTime=Math.min(clock,song.duration)}
 function tickFilm(){if(!playing)return;let t=NeoTimeline.playbackTime(clock,(performance.now()-epoch)/1000,song.currentTime,!!song.src&&!song.paused&&!song.ended);position(t);if(clock>=endFilm())halt()}
 async function startFilm(record){
@@ -939,7 +979,7 @@ function finiteDuration(v){return Number.isFinite(v)&&v>0}
 function projectAudit(){
  const hasAudio=!!song.src;
  const audit=NeoTimeline.audit(film,{
-  imageReady:im=>!!im?.naturalWidth&&!!im?.naturalHeight,
+  imageReady:im=>isSceneVideo(im)?!!im.videoWidth&&!!im.videoHeight:!!im?.naturalWidth&&!!im?.naturalHeight,
   rigFor:path=>rigs.get(path),chooseView:NeoViews.chooseView,
   actionsFor:(a,rig)=>actorActions(a,rig),poseReady:path=>assets.has(path),
   clubReady:!!pics[13],
@@ -947,6 +987,7 @@ function projectAudit(){
   encoder:!!encoderFor(hasAudio||film.some(s=>s.audioClips?.length)),hasAudio,audioDuration:song.duration
  });
  for(const [i,s] of film.entries()){
+  if(isSceneVideo(s.scene)&&s.len>s.scene.duration+.08)audit.issues.push({severity:'warning',scene:i,message:'Video scene is shorter than scene length; final frame will hold.'});
   const ids=new Set(s.items.map(a=>a.id));audit.cues+=(s.audioClips||[]).length+(s.dialogue||[]).length;
   for(const c of s.audioClips||[]){
    const valid=audioBuffers.has(c.path)&&Number.isFinite(c.t)&&Number.isFinite(c.duration)&&c.t>=0&&c.t<s.len&&c.duration>0&&Number.isFinite(c.volume)&&c.volume>=0&&c.volume<=1;
@@ -1018,7 +1059,7 @@ q('projectBundleFile').onchange=async e=>{
  }catch(error){note('Package import failed • '+error.message)}finally{productionBusy=false;e.target.value=''}
 };
 q('openProject').onclick=async()=>{let path=q('projects').value;if(!path||!confirm('Open saved project? Unsaved changes will be lost.'))return;halt();try{let a=await getJSON(path)
- await refreshRigLibrary();for(let v of a.shots){if(v.scene)v.scene=await imageAt(v.scene);for(let it of v.items){it.im=await imageAt(it.im);if(it.rig)await loadRig(it.rig);for(const poses of Object.values(it.rigPoses||{}))for(const p of Object.values(NeoPoses.cleanPoses(poses,p=>files.includes(p))))await imageAt(p.image)}}
+ await refreshRigLibrary();for(let v of a.shots){if(v.scene)v.scene=await sceneAt(v.scene);for(let it of v.items){it.im=await imageAt(it.im);if(it.rig)await loadRig(it.rig);for(const poses of Object.values(it.rigPoses||{}))for(const p of Object.values(NeoPoses.cleanPoses(poses,p=>files.includes(p))))await imageAt(p.image)}}
  await loadProjectAudio(a.shots);
  if(a.soundPath&&/^Audio\/[\w-]+\.bin$/.test(a.soundPath)){let r=await fetch('/'+a.soundPath);if(!r.ok)throw Error('Missing soundtrack');let f=new File([await r.blob()],'Music',{type:a.mime});q('hfile').onchange({target:{files:[f]}});soundPath=a.soundPath}
  else{song.removeAttribute('src');song.load();soundFile=soundPath=null}
@@ -1391,7 +1432,7 @@ let play=row(desk,'rewind filmPlay clockline timeFilm exportFormatLabel checkFil
 desk.prepend(play);desk.append(by('notice'));by('trackrow').hidden=true
 by('actions').hidden=false;by('libraryButton').hidden=true
 let plus=by('asset').parentElement.cloneNode(true);plus.querySelector('input').remove();plus.tabIndex=0;plus.textContent='＋ Import asset';plus.onclick=()=>by('asset').click();lib.prepend(plus)
-by('hpic').parentElement.firstChild.textContent='Import background'
+by('hpic').parentElement.firstChild.textContent='Import image or video scene'
 by('hfile').parentElement.firstChild.textContent='Add soundtrack'
 by('newScene').textContent='New scene';by('earlier').textContent='Move earlier';by('later').textContent='Move later';by('openProject').textContent='Open version'
 by('exportFilm').textContent='Export video · 1080p';by('hframe').textContent='Download still'
