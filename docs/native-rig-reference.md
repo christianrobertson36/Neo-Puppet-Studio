@@ -236,11 +236,14 @@ For higher quality, use a transparent image of the character already holding
 the guitar. Attach it as the Guitar pose. In **Prepared guitar movement** enter
 reviewed hip, neck, strumming elbow and hand positions (x,y percentages of that
 cropped PNG) and enable animation. The project preserves these landmarks.
-The engine uses continuous image deformation with planted feet, upper-body
-sway, independent head nod and a localized strumming region. This avoids
-forcing neutral standing arms into a grip. Existing static pose art and the
-experimental articulated guitar action are unchanged. Prepared pose art uses no facial overlays by default.
-Nearby guitar strings may deform slightly during strumming. No music is generated.
+The engine rotates a rigid hand/cuff region around the authored elbow. The
+rest of the instrument, torso and feet are left at their original size and
+position; there is no full-body sway mesh for a flattened guitar pose.
+Existing projects use this behavior automatically, and the articulated
+standing-rig guitar action is unchanged. Prepared pose art uses no facial
+overlays by default. With a flattened image a small transition around the
+hand can still affect nearby strings or hardware; independently layered arm
+and unobstructed guitar artwork are needed to remove that limitation. No music is generated.
 
 For a prepared guitar pose, **Mouth x,y,w,h %** is optional. Enter a reviewed
 rectangle in the cropped pose's coordinates, with the lower edge above the

@@ -72,9 +72,18 @@ for(const t of [0,.125,.375,1,2,3]){
  for(const a of [profile.neck,profile.hip,profile.hand,profile.elbow])assert.ok(M.posePerformanceVertex(point(a),profile,t,w,h,.5).every(Number.isFinite));
 }
 const hand=point(profile.hand),hand1=M.posePerformanceVertex(hand,profile,.125,w,h,.5),hand2=M.posePerformanceVertex(hand,profile,.375,w,h,.5);
-assert.ok(d(hand1,hand2)>35);
+assert.ok(d(hand1,hand2)>18);
 assert.deepEqual(M.posePerformanceVertex(hand,profile,.125,w,h,.5),hand1);
-console.log('Prepared guitar pose: validated landmarks, static-pose compatibility, stationary feet, repeatable strum passed');
+// The real Boss pose has a baked guitar with its bottom below the hip.
+const handCore=[hand,[hand[0]-90,hand[1]-65],[hand[0]+75,hand[1]+65]];
+const fixed=[[w*.29,h*.66],[w*.56,h*.57],[w*.86,h*.37],[w*.48,h*.62],foot];
+for(const t of [0,.125,.25,.375,.5,1,10]){
+ const mapped=handCore.map(v=>M.posePerformanceVertex(v,profile,t,w,h,1));
+ for(let i=0;i<mapped.length;i++)for(let j=0;j<i;j++)near(d(mapped[i],mapped[j]),d(handCore[i],handCore[j]));
+ near(d(mapped[0],point(profile.elbow)),d(hand,point(profile.elbow)));
+ for(const v of fixed)assert.deepEqual(M.posePerformanceVertex(v,profile,t,w,h,1),v);
+}
+console.log('Prepared guitar pose: rigid hand, constant elbow-hand distance, fixed guitar base and deterministic strum passed');
 const face={mouth:[.38,.214,.204,.075]};
 const voiced=P.cleanPerformance({...profile,face});
 assert.deepEqual(voiced.face,face);
