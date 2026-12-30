@@ -16,8 +16,8 @@ VERSION = 1
 MAX_TOTAL = 300_000_000
 MAX_ARCHIVE = 310_000_000
 MAX_FILES = 512
-LIMITS = {'.json': 5_000_000, '.png': 25_000_000, '.bin': 250_000_000}
-SAFE = re.compile(r'(Assets|Scenes|Projects|Audio)/[A-Za-z0-9_-]{1,80}\.(png|json|bin)\Z')
+LIMITS = {'.json': 5_000_000, '.png': 25_000_000, '.bin': 250_000_000, '.mp4': 250_000_000, '.webm': 250_000_000}
+SAFE = re.compile(r'(Assets|Scenes|Projects|Audio)/[A-Za-z0-9_-]{1,80}\.(png|json|bin|mp4|webm)\Z')
 PROJECT = re.compile(r'Projects/[A-Za-z0-9_-]{1,80}\.json\Z')
 RIG = re.compile(r'Assets/Rig_([a-f0-9]{32})\.json\Z')
 VIEW = re.compile(r'Assets/ViewSet_[A-Za-z0-9_-]{1,64}\.json\Z')
@@ -29,7 +29,7 @@ def safe_path(value, matching=SAFE):
     if not isinstance(value, str) or not matching.fullmatch(value):
         raise ValueError("Invalid package asset path")
     folder, name = value.split('/')
-    if folder=='Projects' and not name.endswith('.json') or folder=='Audio' and not name.endswith('.bin') or folder in ('Assets','Scenes') and name.endswith('.bin'):
+    if folder=='Projects' and not name.endswith('.json') or folder=='Audio' and not name.endswith('.bin') or folder in ('Assets','Scenes') and name.endswith('.bin') or folder!='Scenes' and name.endswith(('.mp4','.webm')):
         raise ValueError("Invalid package asset type")
     return value
 
@@ -86,7 +86,10 @@ def dependencies(root, project):
     if doc.get('soundPath'):add(doc['soundPath'],'Audio','.bin')
     for shot in shots:
         if not isinstance(shot,dict) or not isinstance(shot.get('items'),list) or len(shot['items'])>100:raise ValueError("Invalid scene layers")
-        if shot.get('scene'):image(shot['scene'])
+        if shot.get('scene'):
+            ref=shot['scene']
+            if isinstance(ref,str) and ref.startswith('Scenes/') and ref.endswith(('.mp4','.webm')):add(ref,'Scenes',Path(ref).suffix)
+            else:image(ref)
         if shot.get('sid') not in (None,'Hidden') or shot.get('bg')=='Club':
             for p in SID_DEFAULTS:image(p)
             if shot.get('sid') in ('Sit','Point','Wave','Tea'):image('Assets/Poses.png')
@@ -109,6 +112,11 @@ def dependencies(root, project):
     total=sum(file_at(root,p).stat().st_size for p in found)
     if total>MAX_TOTAL:raise ValueError("Project exceeds 300 MB package limit")
     return sorted(found)
+
+def video_header(path, suffix=None):
+    with Path(path).open('rb') as f:header=f.read(32)
+    suffix=suffix or Path(path).suffix
+    return len(header)>=12 and (header[4:8]==b'ftyp' if suffix=='.mp4' else header[:4]==b'\x1a\x45\xdf\xa3' if suffix=='.webm' else False)
 
 def digest(p):
     with p.open('rb') as f:
@@ -178,6 +186,7 @@ def import_bundle(root, archive):
                     if im.format!='PNG' or im.width*im.height>32_000_000:raise ValueError('PNG exceeds package image limit')
                     im.verify()
             elif target.suffix=='.json':read_json(stage,p)
+            elif target.suffix in ('.mp4','.webm') and not video_header(target):raise ValueError('Invalid video in package')
         if set(dependencies(stage,project))!=names:raise ValueError("Package contains unrelated or incomplete assets")
         # Check all collisions before publishing anything. Exact duplicates are reused.
         new=[]
