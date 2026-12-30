@@ -82,9 +82,15 @@ def manage(self):
    temp=catalog.with_suffix('.tmp');temp.write_text(json.dumps(data));os.replace(temp,catalog)
   self.send(b'{}')
  except (KeyError,ValueError,TypeError,AttributeError):self.send_error(400)
-def stream(self,name):
- if not validvideo(name):return self.send_error(404)
- f=exports/name;size=f.stat().st_size;start=0;end=size-1;part=self.headers.get('Range')
+def stream(self,name,scene=False):
+ if scene:
+  if not re.fullmatch(r'[A-Za-z0-9_-]{1,80}\.(mp4|webm)',name):return self.send_error(404)
+  f=work/'Scenes'/name
+  if f.is_symlink() or not f.is_file():return self.send_error(404)
+ else:
+  if not validvideo(name):return self.send_error(404)
+  f=exports/name
+ size=f.stat().st_size;start=0;end=size-1;part=self.headers.get('Range')
  if part:
   m=re.fullmatch(r'bytes=(\d{0,16})-(\d{0,16})',part)
   if not m or not any(m.groups()):return self.send_error(416)
@@ -134,6 +140,7 @@ class Page(h.BaseHTTPRequestHandler):
   else:self.wfile.write(data)
  def do_HEAD(self):
   if self.path.startswith('/video/'):return stream(self,self.path[7:])
+  if re.fullmatch(r'/Scenes/[A-Za-z0-9_-]{1,80}\.(mp4|webm)',self.path):return stream(self,self.path[8:],scene=True)
   self.send_error(404)
  def do_GET(self):
   path=self.path.split('?')[0].rstrip('/')
@@ -205,6 +212,7 @@ class Page(h.BaseHTTPRequestHandler):
    return self.send(f,'image/png' if f.suffix=='.png' else 'application/octet-stream')
   if path=='/library':
    return self.send(json.dumps([str(f.relative_to(work)) for f in work.glob('*/*') if re.fullmatch(pattern,'/'+str(f.relative_to(work)))]).encode())
+  if re.fullmatch(r'/Scenes/[A-Za-z0-9_-]{1,80}\.(mp4|webm)',path):return stream(self,path[8:],scene=True)
   if re.fullmatch(pattern,path):
    f=work/path[1:]
    if not f.is_file():return self.send_error(404)
@@ -421,7 +429,7 @@ class Page(h.BaseHTTPRequestHandler):
   f=work/self.path[1:]
   try:n=int(self.headers.get('Content-Length','0'))
   except ValueError:return self.send_error(400)
-  limit={'.png':25000000,'.json':5000000,'.bin':250000000}.get(f.suffix,1200000000)
+  limit={'.png':25000000,'.json':5000000,'.bin':250000000}.get(f.suffix,250000000 if f.parent.name=='Scenes' else 1200000000)
   if not 0<n<=limit or shutil.disk_usage(work).free<n+1073741824:return self.send_error(413)
   with lock:
    if f.exists():return self.send_error(409)
@@ -435,6 +443,7 @@ class Page(h.BaseHTTPRequestHandler):
      out.flush()
      if f.suffix=='.json':json.loads(tmp.read_bytes())
      if f.suffix=='.png' and tmp.open('rb').read(8)!=b'\x89PNG\r\n\x1a\n':raise ValueError()
+     if f.parent.name=='Scenes' and f.suffix in ('.mp4','.webm') and not director_bundle.video_header(tmp,f.suffix):raise ValueError()
      os.replace(tmp,f)
     except Exception:
      tmp.unlink(missing_ok=True);return self.send_error(400)
