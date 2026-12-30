@@ -280,3 +280,17 @@ mouth artwork before applying the planted-foot idle motion, keeping the
 microphone and gripping hand together. Where available, the closed-mouth
 slot is used in pauses. As with all audio-reactive mouth animation, a solo
 vocal track is preferable to a full music mix; this is not phoneme analysis.
+
+### Existing animated video scenes
+
+Director's Scenes tab accepts MP4 and WebM as well as still backgrounds.
+Video clips are stored as immutable Scenes assets and included in project
+packages. Source clip audio is muted: upload the continuous song separately
+through Soundtrack, avoiding double playback. The scene length defaults to
+clip duration; extending it holds the final frame. Shortening the scene
+trims playback. A clip begins at its own zero timestamp and follows the
+film playhead. Set portrait format for vertical footage to preserve framing.
+Existing puppet layers and caption cues can be added over these clips,
+but characters already rendered into a clip cannot be independently rigged
+without separate artwork. Browser playback and real-time export depend on
+the browser's video decoding support and performance.
