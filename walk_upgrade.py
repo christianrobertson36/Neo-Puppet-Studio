@@ -1,4 +1,4 @@
-"""Opt-in native single-front-view Walk experiment for the Neo rig family.
+"""Opt-in native Walk for a Neo side-profile (or single) view.
 
 Uses the existing left-leg rig as a geometric reference for the unrigged
 right leg; no reference-puppet artwork or identifiers are imported.
@@ -29,13 +29,13 @@ WALK = '''\t_aBoundBehaviors = IDArray_001{
 							value = 0,
 						},
 						movementSpeed = {
-							value = 75,
+							value = 50,
 						},
 						start = {
 							value = 1,
 						},
 						strength = {
-							value = 90,
+							value = 55,
 						},
 					},
 					_uiName = "☃Adobe.Walk.js☃",
@@ -45,6 +45,103 @@ WALK = '''\t_aBoundBehaviors = IDArray_001{
 		_lastID = 1,
 		_sPrefix = "BB",
 	},'''
+WALK_ENTRY = """\t\t\t{
+\t\t\t\tid = "BB%d",
+\t\t\t\tv = BoundBehavior{
+\t\t\t\t\t_bShowInTrackItemProperties = true,
+\t\t\t\t\t_behaviorPPath = PPath{
+\t\t\t\t\t\tp = "/$Behaviors/Adobe.Walk.js",
+\t\t\t\t\t},
+\t\t\t\t\t_sparseParams = {
+\t\t\t\t\t\tarmSwing = {
+\t\t\t\t\t\t\tvalue = 22,
+\t\t\t\t\t\t},
+\t\t\t\t\t\tmovementSpeed = {
+\t\t\t\t\t\t\tvalue = 50,
+\t\t\t\t\t\t},
+\t\t\t\t\t\tstart = {
+\t\t\t\t\t\t\tvalue = 1,
+\t\t\t\t\t\t},
+\t\t\t\t\t\tstrength = {
+\t\t\t\t\t\t\tvalue = 55,
+\t\t\t\t\t\t},
+\t\t\t\t\t\tstrideLength = {
+\t\t\t\t\t\t\tvalue = 45,
+\t\t\t\t\t\t},
+\t\t\t\t\t\telbowBend = {
+\t\t\t\t\t\t\tvalue = 20,
+\t\t\t\t\t\t},
+\t\t\t\t\t\ttoeBend = {
+\t\t\t\t\t\t\tvalue = 25,
+\t\t\t\t\t\t},
+\t\t\t\t\t\thipSway = {
+\t\t\t\t\t\t\tvalue = 10,
+\t\t\t\t\t\t},
+\t\t\t\t\t\tshoulderSway = {
+\t\t\t\t\t\t\tvalue = 10,
+\t\t\t\t\t\t},
+\t\t\t\t\t},
+\t\t\t\t\t_uiName = "\u2603Adobe.Walk.js\u2603",
+\t\t\t\t},
+\t\t\t},
+"""
+
+# Behaviours the Neo master carries but universal exports cannot support
+# (no pupil layers for Eye Gaze, no HandleFixer.Fixed tags): Ch flags both
+# as rigging issues, so they are removed from the root on export.
+UNSUPPORTED_BEHAVIORS = ("Adobe.HandleFixer.js", "Adobe.EyeGaze.js")
+_BEHAVIOR_SECTION = re.compile(
+    r"(\t_aBoundBehaviors = IDArray_001\{\n\t\t_aIDArray = \{\n)"
+    r"(.*?)"
+    r"(\n\t\t\},\n\t\t_lastID = )(\d+)(,\n\t\t_sPrefix = \"BB\",\n\t\},)", re.S)
+_BEHAVIOR_ENTRY = re.compile(
+    r"\t\t\t\{\n\t\t\t\tid = \"(BB\d+)\",\n\t\t\t\tv = BoundBehavior\{.*?\n\t\t\t\},\n", re.S)
+
+def behavior_names(text):
+    """Bound behaviour script names on one puppet object, in order."""
+    return re.findall(r'_behaviorPPath = PPath\{\s*p = "/\$Behaviors/([^"]+)"', text)
+
+def _rewrite_behaviors(text, drop=(), add_walk=False):
+    m = _BEHAVIOR_SECTION.search(text)
+    if not m:
+        raise ValueError("Unsupported bound-behaviour layout")
+    # Rebuild from full entry matches so nothing else in the section moves.
+    # The section regex leaves the last entry without its trailing
+    # newline; restore it or that entry (e.g. ArmIK) would be dropped.
+    body = m.group(2)
+    if not body.endswith("\n"):
+        body += "\n"
+    kept, last = [], int(m.group(4))
+    for entry in _BEHAVIOR_ENTRY.finditer(body):
+        block = entry.group(0)
+        name = re.search(r'p = "/\$Behaviors/([^"]+)"', block)
+        if name and name.group(1) in drop:
+            continue
+        kept.append(block)
+    if add_walk:
+        if any("Adobe.Walk.js" in b for b in kept):
+            raise ValueError("Walk already present on root")
+        last += 1
+        kept.append(WALK_ENTRY % last)
+    section = m.group(1) + "".join(kept) + m.group(3) + str(last) + m.group(5)
+    # The section regex consumed the newline before the closing brace of
+    # _aIDArray; entries already end with a newline, so drop the duplicate
+    # blank line the join would otherwise leave when entries exist.
+    section = section.replace("\n\n\t\t},\n\t\t_lastID", "\n\t\t},\n\t\t_lastID", 1)
+    return text[:m.start()] + section + text[m.end():]
+
+def strip_unsupported_behaviors(text):
+    """Remove Handle Fixer / Eye Gaze from a root puppet object."""
+    return _rewrite_behaviors(text, drop=UNSUPPORTED_BEHAVIORS)
+
+def add_root_walk(text):
+    """Add Adobe.Walk to the ROOT puppet (as in Adobe's own walk puppets,
+    e.g. Maddy), not the nested character group: Ch only lists/drives
+    behaviours bound at the root, so a nested Walk never appears in the
+    Rig panel and the legs just trail. Also strips unsupported behaviours.
+    """
+    return _rewrite_behaviors(text, drop=UNSUPPORTED_BEHAVIORS, add_walk=True)
+
 DEFAULTS = dict(armAngle=0, armSwing=50, ease=0.2, elbowBend=45, facing=0,
     gaitStyle=3, hipSway=0, hipSwayRoundness=0, hipSwaySpeed=0, movementSpeed=0,
     phase=0, pinFeet=True, shoulderSway=0, shoulderSwayRoundness=0,
@@ -156,13 +253,19 @@ def upgrade(template, report=lambda *args:None, jet_style=False):
         owners=[p for p in old if p+' Parts/Body Parts/Left Leg' in old and p+' Parts/Body Parts/Right Leg' in old]
         if len(owners)!=1:raise ValueError('Expected one supported Neo front-view body')
         owner=owners[0];lp=owner+' Parts/Body Parts/Left Leg';rp=owner+' Parts/Body Parts/Right Leg'
-        if EMPTY_BEHAVIORS not in old[owner]:raise ValueError('Character group contains custom behaviors')
+        roots=[p for p,t in old.items() if '_isRootInPuppetFile = true' in t]
+        if len(roots)!=1:raise ValueError('Expected a unique native root')
+        root=roots[0]
         if jet_style:
             import jet_rig
             updated=jet_rig.author(old,owner,records,boxes,WALK,EMPTY_BEHAVIORS,report)
         else:
             left,right=leg_pair(old[lp],old[rp],records,boxes)
-            updated={owner:old[owner].replace(EMPTY_BEHAVIORS,WALK,1),lp:left,rp:right}
+            updated={lp:left,rp:right}
+        # Walk belongs on the ROOT puppet, alongside Dragger/Face/etc.
+        # (Maddy/Adobe layout). On the nested character group it is
+        # invisible in Ch's Rig panel and does not drive the legs.
+        updated[root]=add_root_walk(updated.get(root,old[root]))
         changes={rg.object_id(3,old[p].encode()):t.encode() for p,t in updated.items()}
         new_rope,mapping=rewrite(rope,changes)
         active=dict(native_walk.active_puppets(new_rope))
@@ -172,6 +275,7 @@ def upgrade(template, report=lambda *args:None, jet_style=False):
         marker='\ttBehaviorDefaults = {\n'
         if archive.count(marker)!=1 or '["Adobe.Walk.js"]' in archive:raise ValueError('Unsupported behavior defaults')
         defaults='\t\t["Adobe.Walk.js"] = {\n'+''.join(f'\t\t\t{k} = {str(v).lower()},\n' for k,v in DEFAULTS.items())+'\t\t},\n'
+        archive=re.sub(r'\t\t\["Adobe\.EyeGaze\.js"\] = \{.*?\n\t\t\},\n','',archive,flags=re.S)
         replaces={ropes[0]:new_rope,'_archive_info':archive.replace(marker,marker+defaults,1).encode()}
         for info in source.infolist():
             if '/refs/' in info.filename and info.file_size==41:
@@ -184,7 +288,7 @@ def upgrade(template, report=lambda *args:None, jet_style=False):
             for info in source.infolist():dest.writestr(copy.copy(info),replaces.get(info.filename,source.read(info)))
     result=out.getvalue()
     if puppet_export.master_artwork(result)!=artwork:raise ValueError('Artwork verification failed')
-    report('[walk] Native Walk added to character group; front view only; arrow-key start configured')
+    report('[walk] Native Walk added to ROOT puppet; arrow-key start configured; Handle Fixer/Eye Gaze removed (no fixed/pupil tags)')
     if jet_style:report('[walk] Both legs independently estimated from artwork; see eye-trigger result above')
     else:report('[walk] Both leg rigs present; right leg mirrored from left, toe locations estimated from shoe alpha')
     report('[walk] Artwork unchanged; native motion requires Adobe testing')
@@ -249,8 +353,8 @@ def preserved_archive(source, rope_name, new_rope, mapping):
     return result
 
 # User-adjusted three-quarter reference; explicitly in-place, not a directional rig.
-GENTLE_WALK = dict(armSwing='39', hipSway='34', movementSpeed='0', pinFeet='false',
-                  shoulderSway='0', start='1', strength='74', strideLength='49', toeBend='0')
+GENTLE_WALK = dict(armSwing='22', elbowBend='20', hipSway='10', movementSpeed='50', pinFeet='true',
+                  shoulderSway='10', start='1', strength='55', strideLength='45', toeBend='25')
 WALK_PARAMS_RE = re.compile(r'(_behaviorPPath = PPath\{\s*p = "/\$Behaviors/Adobe\.Walk\d*\.js",\s*\},\s*_sparseParams = \{\n)(.*?)(^\t{5}\},\n)', re.M|re.S)
 
 def gentle_walk_params(text):

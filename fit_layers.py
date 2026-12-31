@@ -244,6 +244,41 @@ def baseline_fit(master, artwork, proportional=False, anchored=False):
     return prefix+struct.pack(">I",len(outer))+outer+preview
 
 
+def dilate(mask, radius):
+    """Square (Chebyshev) dilation, identical to MaxFilter(2*radius+1)
+    but separable shift-OR steps, so large radii stay fast."""
+    out = mask
+    for axis in (0, 1):
+        grown = 0
+        while grown < radius:
+            step = min(radius - grown, grown * 2 + 1)
+            for sign in (-1, 1):
+                shifted = Image.new("L", out.size, 0)
+                shifted.paste(out, (sign * step, 0) if axis == 0 else (0, sign * step))
+                out = ImageChops.lighter(out, shifted)
+            grown += step
+    return out
+
+
+def canvas_scale(master_header, source_header):
+    """Uniform canvas scale source/master, or None if headers differ
+    in anything but height/width or the scale is not uniform."""
+    if master_header[:14] != source_header[:14] or master_header[22:] != source_header[22:]:
+        return None
+    mh, mw = struct.unpack(">II", master_header[14:22])
+    sh, sw = struct.unpack(">II", source_header[14:22])
+    if not mh or not mw or sh * mw != sw * mh:
+        return None
+    return sh / mh
+
+
+def rescale_canvas(doc, height, width):
+    """Copy of a PSD with only the header canvas size changed."""
+    header = bytearray(doc[:26])
+    struct.pack_into(">II", header, 14, height, width)
+    return bytes(header) + doc[26:]
+
+
 def layer_key(name):
     return name.lstrip("+").strip().casefold()
 
@@ -276,7 +311,7 @@ def rebuild(doc, records, composite=None):
             struct.pack_into(">I",record,offset,len(raw))
             pixels.append(raw)
         encoded.append(record)
-    layer=struct.pack(">h",count)+b"".join(encoded)+b"".join(pixels)
+    layer=struct.pack(">h",-len(records) if count<0 else len(records))+b"".join(encoded)+b"".join(pixels)
     if len(layer)%2: layer+=b"\0"
     outer=struct.pack(">I",len(layer))+layer+tail
     return prefix+struct.pack(">I",len(outer))+outer+(old_composite if composite is None else composite)
@@ -377,7 +412,7 @@ def seam_underlap(target, canvas_size, report, amount=8):
         size=(nr-nl,nb-nt)
         base=Image.new("RGBA",size);base.paste(art,(l-nl,t-nt))
         alpha=base.getchannel("A")
-        near=alpha.point(lambda a:255 if a>=128 else 0).filter(ImageFilter.MaxFilter(amount*2+1))
+        near=dilate(alpha.point(lambda a:255 if a>=128 else 0), amount)
         empty=alpha.point(lambda a:255 if a==0 else 0)
         added=Image.new("L",size)
         for cover in covers:
@@ -407,8 +442,14 @@ def preserve_proportions(master, artwork, report, smooth_seams=False):
     """
     mh,_,_,targets,_,_=parse(master)
     sh,_,_,sources,_,_=parse(artwork)
-    if mh!=sh:
-        raise ValueError("Preserve proportions requires matching master and source canvas dimensions and RGB format")
+    scale=canvas_scale(mh,sh)
+    if scale is None:
+        raise ValueError("Preserve proportions requires matching master and source canvas dimensions (or a uniform canvas scale) and RGB format")
+    if scale!=1:
+        # Same layer identities on a uniformly scaled canvas (e.g. 2x
+        # export): source bounds/pixels are kept, header canvas follows
+        # the source so layer bounds stay inside the document.
+        master=rescale_canvas(master,*struct.unpack(">II",sh[14:22]))
     def unique_pixels(records):
         result={}
         for rec in records:
@@ -438,7 +479,7 @@ def preserve_proportions(master, artwork, report, smooth_seams=False):
             img.alpha_composite(rgba(eye),(l-fl,t-ft))
             report("Restored open eye at original coordinates:",name)
         set_rgba(face,img)
-    h,w=struct.unpack(">II",mh[14:22])
+    h,w=struct.unpack(">II",sh[14:22])
     for name,dst in target.items():
         src=source[name]
         t,l,b,r=src["bounds"]
@@ -454,7 +495,7 @@ def preserve_proportions(master, artwork, report, smooth_seams=False):
         dst["record"]=bytes(record)
         dst["pixels"]=dict(src["pixels"])
         if old!=dst["bounds"]:report("Source geometry:",name,old,"->",dst["bounds"])
-    if smooth_seams: seam_underlap(target,(w,h),report)
+    if smooth_seams: seam_underlap(target,(w,h),report,amount=max(1,round(8*scale)))
     canvas=neutral_canvas(master,targets)
     channels=struct.unpack(">H",mh[12:14])[0]
     composite=b"\0\0"+b"".join(p.tobytes() for p in canvas.split()[:channels])

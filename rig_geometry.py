@@ -116,7 +116,7 @@ def retarget_skin(text,old,new,root):
     if n!=1:raise ValueError("Missing Skin content geometry")
     return text
 
-def retarget_puppet(text,old,new,document,root,report,handle_reference=None):
+def retarget_puppet(text,old,new,document,root,report,handle_reference=None,new_document=None):
     owner=re.search(r'_originatingSkinPPath0 = PPath\{\s*p = "([^"]+)"',text)
     if not owner:
         owner=re.search(r'_ppath = PPath\{\s*p = "([^"]+/Torso)"',text)
@@ -124,7 +124,7 @@ def retarget_puppet(text,old,new,document,root,report,handle_reference=None):
     owner=key(owner[1].split("/")[-1])
     if owner not in old:
         if not owner.endswith(".psd"):raise ValueError("Unknown native puppet "+owner)
-        old={**old,owner:document};new={**new,owner:document}
+        old={**old,owner:document};new={**new,owner:new_document or document}
     before=center(old[owner]);after=center(new[owner]);shift=subtract(after,before)
     # Each binding has a live matrix and an original snapshot. A SkinBinding
     # translates document coordinates by the negative *owner* center. A
@@ -184,7 +184,12 @@ def retarget_puppet(text,old,new,document,root,report,handle_reference=None):
 
 def rewrite_rope(data,master,artwork,report,handle_reference=None):
     old,document,root=geometries(master);new,doc2,root2=geometries(artwork)
-    if old.keys()!=new.keys() or document!=doc2 or root!=root2:raise ValueError("Incompatible native geometry")
+    # Canvas may be a uniform scale of the master (2x export): binding
+    # deltas and handle transforms below are scale-correct because new
+    # layer boxes, centers and handle references are in scaled coords.
+    if (old.keys()!=new.keys() or root!=root2
+            or doc2[2]*document[3]!=doc2[3]*document[2]):
+        raise ValueError("Incompatible native geometry")
     records=read_frames(data);mapping={};out=[];skins=puppets=0
     for header,mode,kind,digest,raw,compressed,original in records:
         changed=raw
@@ -192,7 +197,7 @@ def rewrite_rope(data,master,artwork,report,handle_reference=None):
             if kind==3 and raw.startswith(b"Skin{\n"):
                 changed=retarget_skin(raw.decode(),old,new,root).encode();skins+=1
             elif kind==3 and raw.startswith(b"Puppet{\n"):
-                changed=retarget_puppet(raw.decode(),old,new,document,root,report,handle_reference).encode();puppets+=1
+                changed=retarget_puppet(raw.decode(),old,new,document,root,report,handle_reference,new_document=doc2).encode();puppets+=1
             elif kind==2:
                 pos=0;parts=[]
                 while pos<len(raw):

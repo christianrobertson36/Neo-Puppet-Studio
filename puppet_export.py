@@ -3,6 +3,8 @@ import io
 import struct
 import zipfile
 
+import psd_photoshop
+
 def layout(data):
     f=io.BytesIO(data)
     def read(n):
@@ -45,10 +47,17 @@ def compatible_layout(master, artwork, allow_geometry=False):
     mh,mr=layout(master); ah,ar=layout(artwork)
     if not allow_geometry:
         return (mh,mr)==(ah,ar)
-    # Only the pixel-layer rectangles may change. Canvas, names, flags,
-    # groups and channel identities must still match the master exactly.
-    if mh!=ah or len(mr)!=len(ar): return False
-    height,width=struct.unpack(">II",mh[14:22])
+    # Only the pixel-layer rectangles may change. Names, flags, groups
+    # and channel identities must still match the master exactly; the
+    # canvas may be a uniform scale of the master canvas (2x export),
+    # with layer bounds inside the scaled canvas.
+    if len(mr)!=len(ar): return False
+    if mh!=ah:
+        if mh[:14]!=ah[:14] or mh[22:]!=ah[22:]: return False
+        m_h,m_w=struct.unpack(">II",mh[14:22])
+        a_h,a_w=struct.unpack(">II",ah[14:22])
+        if not m_h or not m_w or a_h*m_w!=a_w*m_h: return False
+    height,width=struct.unpack(">II",ah[14:22])
     for m,a in zip(mr,ar):
         if m[1:]!=a[1:]: return False
         mt,ml,mb,mr_=struct.unpack(">iiii",m[0])
@@ -73,6 +82,11 @@ def export_puppet(template, artwork, allow_geometry=False, retarget_geometry=Fal
         master=source.read(psds[0])
         if not compatible_layout(master,artwork,allow_geometry):
             raise ValueError("Artwork layout differs from master: layer names, bounds, hierarchy and canvas must match")
+        # Ship the PSD in Photoshop's on-disk encoding (RLE channels,
+        # Unicode layer names/IDs, RLE composite): Ch's decoder
+        # renders Neo's bare RAW encoding unreliably.
+        artwork=psd_photoshop.rewrite(artwork)
+        psd_photoshop.validate_psd_encoding(artwork)
         replacements={psds[0]:artwork}
         if retarget_geometry and layout(master)!=layout(artwork):
             import rig_geometry

@@ -53,8 +53,8 @@ class ExistingRigTests(unittest.TestCase):
     def test_gentle_parameters_are_idempotent(self):
         old=walk_upgrade.WALK
         new=walk_upgrade.gentle_walk_params(old)
-        self.assertIn('toeBend = {\n'+'\t'*7+'value = 0,',new)
-        self.assertIn('pinFeet = {\n'+'\t'*7+'value = false,',new)
+        self.assertIn('toeBend = {\n'+'\t'*7+'value = 25,',new)
+        self.assertIn('pinFeet = {\n'+'\t'*7+'value = true,',new)
         self.assertEqual(walk_upgrade.gentle_walk_params(new),new)
         with self.assertRaisesRegex(ValueError,'parameter block'):
             walk_upgrade.gentle_walk_params('')
