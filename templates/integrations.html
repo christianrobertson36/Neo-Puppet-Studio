@@ -1,0 +1,134 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>Integrations | Neo Studio</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#101419;color:#fafbff;font:15px system-ui}
+header{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-bottom:1px solid #343b45;background:#191e26;padding:18px 5%}
+b{color:#bbf489}strong{font-size:19px;margin-right:auto}
+a,button,input,textarea{color:#ebf1fa;background:#252d38;border:1px solid #35404d;border-radius:8px;font:600 14px system-ui;padding:10px 14px;text-decoration:none}
+a:hover,button:hover{border-color:#bbf489}button{cursor:pointer}button.go{background:#bbf489;color:#12231b}
+main{margin:32px auto;width:90%;max-width:1100px}h1{font-size:32px;margin:0 0 6px}h2{margin:30px 0 10px}
+p,small,li{color:#b2bdcc;line-height:1.55}code{color:#bbf489}
+.card{background:#191e26;border:1px solid #343b45;border-radius:12px;padding:16px;margin:14px 0}
+form{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}form input{font-weight:400;flex:1;min-width:260px}
+textarea{width:100%;min-height:170px;font:13px ui-monospace,monospace;font-weight:400}
+#feedback{color:#ffcb94;min-height:1.4em}pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#b2bdcc;background:#101419;border:1px solid #343b45;border-radius:8px;padding:12px;max-height:340px;overflow:auto}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}</style>
+<header><strong><b>NEO</b> / Integrations</strong><a href="/">Puppet Studio</a><a href="/director">Director</a><a href="/series">Series</a><a href="/manual">Manual</a></header>
+<main>
+<h1>Integrations</h1>
+<p>Google Drive import queue and n8n webhook wiring. Neo Studio stores
+<b>no Google credentials</b> and cannot download from Drive by itself —
+see “How Drive files actually get here” below. Full instructions:
+<a href="/manual">the manual</a>.</p>
+<p id=feedback role=status></p>
+
+<h2>n8n webhook</h2>
+<div class=card>
+<p id=n8n-status>Checking configuration…</p>
+<form id=n8n-form>
+<input name=url type=url placeholder="https://your-n8n/webhook/prepare-character" autocomplete=off>
+<button class=go>Save webhook URL</button>
+</form>
+<div class=row>
+<button id=n8n-test>Test ping</button>
+<button id=n8n-trigger>Trigger prepare job</button>
+<input id=n8n-job placeholder="job id (optional)" style="flex:0 1 220px">
+</div>
+<p><small>The URL is saved in the server data dir
+(<code>Integrations/config.json</code>) and only ever shown masked — treat
+the full URL as a secret. Saving an empty box clears it and falls back to
+the <code>N8N_WEBHOOK_URL</code> environment variable.
+<b>Test ping</b> sends <code>{"event":"neo.ping",…}</code>: make the n8n
+workflow check <code>event</code> first so a ping is ignored/branched, not
+treated as a character job. <b>Trigger</b> sends
+<code>{"event":"prepare-character","job":…}</code>, matching the existing
+Prepare flow. When n8n has written the puppet files it calls back
+<code>POST /finish-character</code> with header
+<code>X-Character-Job: &lt;job&gt;</code> — that callback already exists;
+nothing to set up here.</small></p>
+</div>
+
+<h2>Google Drive import (manifest)</h2>
+<div class=card>
+<p>Paste a manifest JSON listing the Drive files/folders to import, then
+queue it. Each file is validated and given a suggested target folder
+(PNG/PSD → <code>Assets/</code>, MP4 → <code>Scenes/</code>, MP3/WAV →
+<code>Audio/</code>, JSON/TXT → <code>Projects/</code>). Items already on
+the server report as <code>already_present</code>; the rest wait as
+<code>awaiting_download</code>. Manifests containing credential fields
+(tokens, passwords, keys) are rejected outright.</p>
+<textarea id=manifest spellcheck=false>{
+  "source": "google-drive",
+  "folder": {"id": "DRIVE_FOLDER_ID", "name": "Neo Productions/Sid Victorious - Bring Back the 90s"},
+  "folders": [{"name": "Scenes"}],
+  "files": [
+    {"id": "DRIVE_FILE_ID", "name": "Sid.png", "mimeType": "image/png", "size": "123456", "path": "Characters/Sid.png"},
+    {"id": "DRIVE_FILE_ID_2", "name": "Bring Back the 90s.mp3", "mimeType": "audio/mpeg", "size": 3456789}
+  ]
+}</textarea>
+<div class=row style="margin-top:10px">
+<button class=go id=drive-import>Validate &amp; queue import</button>
+<label>or load a .json file <input type=file id=manifest-file accept=".json,application/json"></label>
+</div>
+<p><small><b>How Drive files actually get here:</b> download them with the
+existing Muse Google Drive connector (ask Muse to fetch the folder), or
+manually from Drive in your browser, then upload in
+<a href="/">Puppet Studio</a> or <a href="/director">Director</a>.
+Re-submit the same manifest afterwards to confirm everything flipped to
+<code>already_present</code>.</small></p>
+</div>
+
+<h2>Jobs &amp; status</h2>
+<div class=row><button id=refresh>Refresh status</button></div>
+<pre id=jobs>No status loaded yet.</pre>
+</main>
+<script>
+const el=id=>document.getElementById(id)
+const err=t=>el('feedback').textContent=t
+async function call(path,body){
+  const opts=body===undefined?{}:{method:'POST',
+    headers:{'X-Neo':'studio','Content-Type':'application/json'},
+    body:JSON.stringify(body)}
+  const r=await fetch(path,opts)
+  let data=null;try{data=await r.json()}catch{}
+  if(!r.ok)throw Error((data&&data.error)||
+    (r.status===404?'Integrations API is not wired into app.py yet (see integrations.py header).'
+                   :'Request failed ('+r.status+').'))
+  return data}
+function show(data){el('jobs').textContent=JSON.stringify(data,null,2)}
+async function load(){
+  try{
+    const cfg=await call('/api/integrations/config');err('')
+    el('n8n-status').textContent=cfg.n8n_configured
+      ?'Configured: '+cfg.n8n_webhook_url_masked+' (source: '+cfg.n8n_source+')'
+      :'Not configured yet. Paste the n8n webhook URL below, or set N8N_WEBHOOK_URL on the server.'
+    show(await call('/api/integrations/status'))
+  }catch(e){err(e.message);el('n8n-status').textContent='Status unavailable.'}}
+el('n8n-form').onsubmit=async e=>{e.preventDefault()
+  try{await call('/api/integrations/config',
+    {n8n_webhook_url:e.target.url.value.trim()});err('Webhook URL saved.');load()}
+  catch(x){err(x.message)}}
+el('n8n-test').onclick=async()=>{
+  try{const j=await call('/api/integrations/n8n/test',{})
+    err(j.status==='sent'?'Ping sent — n8n answered HTTP '+j.http_status+'.'
+                         :'Ping failed: '+(j.error||j.status));show(j);load()}
+  catch(x){err(x.message)}}
+el('n8n-trigger').onclick=async()=>{
+  const job=el('n8n-job').value.trim()
+  try{const j=await call('/api/integrations/n8n/trigger',job?{job}:{})
+    err(j.status==='sent'?'Prepare job triggered. n8n finishes via POST /finish-character.'
+                         :'Trigger failed: '+(j.error||j.status));show(j);load()}
+  catch(x){err(x.message)}}
+el('drive-import').onclick=async()=>{
+  let manifest
+  try{manifest=JSON.parse(el('manifest').value)}
+  catch{err('Manifest is not valid JSON.');return}
+  try{const j=await call('/api/integrations/drive-manifest',manifest)
+    err('Queued: '+j.counts.files+' files — '+j.counts.awaiting_download+
+        ' awaiting download, '+j.counts.already_present+' already present.')
+    show(j);load()}
+  catch(x){err(x.message)}}
+el('manifest-file').onchange=async e=>{
+  const f=e.target.files[0];if(f)el('manifest').value=await f.text()}
+el('refresh').onclick=load
+load()
+</script>

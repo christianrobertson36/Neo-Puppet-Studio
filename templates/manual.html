@@ -1,0 +1,9 @@
+<!doctype html><meta charset=utf-8><title>Neo Puppet Studio Manual</title>
+<style>body{background:#151923;color:#eee;font:16px/1.55 system-ui;max-width:980px;margin:3% auto;padding:0 18px}a{color:#c1fa89}code{background:#222938;padding:2px 6px;border-radius:5px}pre{white-space:pre-wrap;background:#10141c;padding:16px;border-radius:10px}h1,h2{color:#bbf489}</style>
+<a href="/">Studio</a> <a href="/director">Director</a> <a href="/script">Script</a> <a href="/voice">Voices</a> <a href="/series">Series</a> <a href="/integrations">Integrations</a>
+<h1>Neo Puppet Studio — Instructions Manual</h1>
+<p>Full manual also in repo <code>docs/manual.md</code>. Dev app port 31048; production 31047 untouched.</p>
+<div id=doc>Loading manual…</div>
+<script>
+fetch('/manual.md').then(r=>r.text()).then(t=>{let d=document.getElementById('doc');d.innerHTML='';let pre=document.createElement('pre');pre.textContent=t;d.append(pre)}).catch(e=>doc.textContent='Manual file unavailable: '+e)
+</script>

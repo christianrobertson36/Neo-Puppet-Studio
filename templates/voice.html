@@ -1,0 +1,16 @@
+<!doctype html><meta charset=utf-8><title>Neo Voices</title>
+<style>body{background:#151923;color:#eee;font:16px system-ui;max-width:1100px;margin:3% auto;padding:0 16px}a{color:#c1fa89;margin-right:12px}button{background:#bbf489;color:#12231b;border:0;border-radius:8px;padding:11px 16px;font-weight:700;cursor:pointer;margin:8px 8px 8px 0}pre{white-space:pre-wrap;background:#10141c;padding:14px;border-radius:8px;max-height:560px;overflow:auto}input{width:100%;background:#222938;color:#eee;border:1px solid #445;border-radius:8px;padding:10px;box-sizing:border-box}</style>
+<a href="/">Studio</a><a href="/director">Director</a><a href="/script">Script</a><a href="/series">Series</a><a href="/manual">Manual</a>
+<h1>Character Voices — Voicebox</h1>
+<p>Voicebox (Qwen3-TTS cloning/design) at port 31031 is primary. VoiceStudio 3900 needs its API key. Create cast profiles once, then assign/clone reference samples in Voicebox or via API.</p>
+<button onclick="load()">Refresh status</button><button onclick="ensure()">Create cast voice profiles</button>
+<input id=line value="Sid: Bring back the nineties, bring back the beer!">
+<button onclick="test()">Test line</button>
+<pre id=out>Loading…</pre>
+<script>
+async function j(u,o){let r=await fetch(u,o);return r.json()}
+async function load(){out.textContent=JSON.stringify(await j('/api/voice'),null,2)}
+async function ensure(){out.textContent='Creating profiles…';out.textContent=JSON.stringify(await j('/api/voice/ensure',{method:'POST',headers:{'X-Neo':'studio','Content-Type':'application/json'},body:'{}'}),null,2)}
+async function test(){out.textContent='Synthesising…';out.textContent=JSON.stringify(await j('/api/voice/synthesize',{method:'POST',headers:{'X-Neo':'studio','Content-Type':'application/json'},body:JSON.stringify({lines:[line.value]})}),null,2)}
+load()
+</script>
