@@ -4,7 +4,16 @@ import rig_validation
 import face_slots
 import director_puppets
 import director_bundle
+import server_render
+import scene_animation
+import mouth_rig
+import universal_import
+import series_manager
+import script_editor
+import voice_system
+import integrations
 import walk_upgrade
+import character_delete
 from character_views import CharacterViews
 import puppet_export
 import fit_layers
@@ -30,6 +39,14 @@ pending={}
 cast=work/'Characters'
 cast.mkdir(exist_ok=True)
 character_views=CharacterViews(work/'CharacterViews')
+render_queue=server_render.RenderQueue(work)
+scene_animator=scene_animation.SceneAnimator(work)
+mouth_rig_queue=mouth_rig.MouthRigQueue(work)
+universal_importer=universal_import.UniversalImporter(work)
+series_mgr=series_manager.SeriesManager(work)
+script_studio=script_editor.ScriptStudio(work)
+voice_studio=voice_system.VoiceStudio(work)
+integrations_mgr=integrations.Integrations(work)
 def ready():
  return sorted((x for x in cast.iterdir() if x.is_dir() and re.fullmatch(r'[a-zA-Z0-9_-]+_[0-9]{13}_[a-f0-9]{8}',x.name) and (x/'Ready.json').exists()),reverse=True,key=lambda x:x.name[-22:])
 def labels(folder):
@@ -144,6 +161,7 @@ class Page(h.BaseHTTPRequestHandler):
   self.send_error(404)
  def do_GET(self):
   path=self.path.split('?')[0].rstrip('/')
+  if path=='/health':return self.send(json.dumps({'status':'ok','service':'neo-puppet-studio'}).encode())
   if path=='/walk':
    self.send_response(302);self.send_header('Location','/rig-export#nativeWalk');self.end_headers();return
   if path=='/rig-walk-status':
@@ -198,7 +216,45 @@ class Page(h.BaseHTTPRequestHandler):
       director_bundle.export_bundle(work,project,target)
      return self.send(target,'application/zip',filename=Path(project).stem+'.neo-project.zip')
    except (ValueError,OSError,KeyError,TypeError,AttributeError,zipfile.BadZipFile) as e:return self.send(json.dumps({'error':str(e)}).encode(),status=400)
+  if path=='/render-jobs':return self.send(json.dumps(render_queue.list()).encode())
+  if path=='/scene-jobs':return self.send(json.dumps(scene_animator.list()).encode())
+  if path=='/mouth-rig':return self.send(base/'mouth-rig.html','text/html; charset=utf-8')
+  if path=='/mouth-rig/jobs':return self.send(json.dumps(mouth_rig_queue.list()).encode())
+  if path=='/mouth-rig/status':
+   job=mouth_rig_queue.status(parse_qs(urlsplit(self.path).query).get('id',[''])[0])
+   return self.send(json.dumps(job or {'error':'unknown job'}).encode(),status=200 if job else 404)
+  if path=='/universal-jobs':return self.send(json.dumps(universal_importer.list()).encode())
+  if path=='/universal-status':
+   job=universal_importer.status(parse_qs(urlsplit(self.path).query).get('id',[''])[0])
+   return self.send(json.dumps(job or {'error':'unknown job'}).encode(),status=200 if job else 404)
+  if path=='/scene-status':
+   job=scene_animator.status(parse_qs(urlsplit(self.path).query).get('id',[''])[0])
+   return self.send(json.dumps(job or {'error':'unknown job'}).encode(),status=200 if job else 404)
+  if path=='/render-status':
+   job=render_queue.status(parse_qs(urlsplit(self.path).query).get('id',[''])[0])
+   return self.send(json.dumps(job or {'error':'unknown job'}).encode(),status=200 if job else 404)
+  if re.fullmatch(r'/Exports/[A-Za-z0-9_-]{1,100}\.(puppet|psd|json|png)',path):
+   f=work/path[1:]
+   if f.is_symlink() or not f.is_file():return self.send_error(404)
+   return self.send(f,'image/png' if f.suffix=='.png' else 'application/json' if f.suffix=='.json' else 'application/octet-stream',filename=f.name)
+  if path=='/script':return self.send(base/'script.html','text/html; charset=utf-8')
+  if path=='/voice':return self.send(base/'voice.html','text/html; charset=utf-8')
+  if path=='/integrations':return self.send(base/'integrations.html','text/html; charset=utf-8')
+  if path=='/manual':return self.send(base/'manual.html','text/html; charset=utf-8')
+  if path=='/manual.md':
+   f=Path(__file__).parent/'docs'/'manual.md'
+   return self.send(f,'text/markdown; charset=utf-8') if f.is_file() else self.send_error(404)
+  if path=='/api/voice':return self.send(json.dumps({'voices':voice_studio.list_voices(),'backends':voice_studio.backend_status(),'profiles':voice_studio.voicebox_profiles()}).encode())
+  if path=='/api/integrations/config':return self.send(json.dumps(integrations_mgr.get_config()).encode())
+  if path=='/api/integrations/status':return self.send(json.dumps(integrations_mgr.status()).encode())
   if path=='/recordings':return self.send(gallery,'text/html; charset=utf-8')
+  if path=='/series':return self.send(base/'series.html','text/html; charset=utf-8')
+  if path=='/api/series':return self.send(json.dumps(series_mgr.list_series()).encode())
+  m=re.fullmatch(r'/api/series/([a-z0-9][a-z0-9-]{0,63})',path)
+  if m:
+   data=series_mgr.get_series(m.group(1))
+   return self.send(json.dumps(data or {'error':'unknown series'}).encode(),status=200 if data else 404)
+  if path.startswith('/api/'):return self.send_error(404)
   if path=='/recordings-list':return self.send(videos())
   if path.startswith('/video/'):return stream(self,path[7:])
   if path=='/characters':return self.send(catalogue(),'text/html; charset=utf-8')
@@ -219,6 +275,77 @@ class Page(h.BaseHTTPRequestHandler):
    return self.send(f,{'.png':'image/png','.json':'application/json'}.get(f.suffix,'application/octet-stream'))
   self.send(director if path=='/director' else christmas if path=='/christmas' else page,'text/html; charset=utf-8')
  def do_POST(self):
+  _p=urlsplit(self.path).path
+  if _p.startswith('/api/script/') or _p.startswith('/api/voice/') or _p.startswith('/api/integrations/'):
+   if self.headers.get('X-Neo')!='studio' or self.headers.get('Origin')!='http://'+self.headers.get('Host',''):return self.send_error(403)
+   try:
+    n=int(self.headers.get('Content-Length','0'))
+    if not 0<n<262144:raise ValueError('bad size')
+    o=json.loads(self.rfile.read(n) or b'{}')
+    if _p=='/api/script/parse':return self.send(json.dumps(script_studio.parse(o.get('text',''),o.get('title'))).encode())
+    if _p=='/api/script/build':
+     built=script_studio.build_project(o.get('text',''),o.get('title'))
+     if o.get('synthesize'):built['voice']=voice_studio.synthesize(built['slug'])
+     return self.send(json.dumps(built).encode())
+    if _p=='/api/voice/ensure':return self.send(json.dumps(voice_studio.ensure_profiles(create=True)).encode())
+    if _p=='/api/voice/set':return self.send(json.dumps(voice_studio.set_voice(o.get('character'),o.get('voice'))).encode())
+    if _p=='/api/voice/synthesize':return self.send(json.dumps(voice_studio.synthesize(o.get('script_id'),o.get('lines'))).encode())
+    if _p=='/api/voice/lip-sync':return self.send(json.dumps(voice_studio.lip_sync_job(o.get('video_path'),o.get('audio_path'),o.get('character'),o.get('text'))).encode())
+    if _p=='/api/integrations/config':return self.send(json.dumps(integrations_mgr.set_config(o)).encode())
+    if _p=='/api/integrations/n8n/test':return self.send(json.dumps(integrations_mgr.test_n8n()).encode())
+    if _p=='/api/integrations/n8n/trigger':return self.send(json.dumps(integrations_mgr.trigger_n8n(o.get('job'))).encode())
+    if _p=='/api/integrations/drive-manifest':return self.send(json.dumps(integrations_mgr.drive_manifest_import(o)).encode())
+    return self.send_error(404)
+   except (ValueError,OSError,KeyError,TypeError,AttributeError) as e:return self.send(json.dumps({'error':str(e)}).encode(),status=400)
+  m=re.fullmatch(r'/api/series/([a-z0-9][a-z0-9-]{0,63})/(characters|locations)(?:/([a-z0-9][a-z0-9-]{0,63})/delete)?',urlsplit(self.path).path)
+  if m:
+   if self.headers.get('X-Neo')!='studio' or self.headers.get('Origin')!='http://'+self.headers.get('Host',''):return self.send_error(403)
+   try:
+    n=int(self.headers.get('Content-Length','0'))
+    if not 0<n<8192:raise ValueError()
+    o=json.loads(self.rfile.read(n))
+    if m.group(3):
+     if not series_mgr.delete_item(m.group(1),m.group(2),m.group(3)):return self.send_error(404)
+     return self.send(b'{}')
+    return self.send(json.dumps(series_mgr.upsert_item(m.group(1),m.group(2),o)).encode())
+   except (ValueError,OSError,KeyError,TypeError,AttributeError) as e:return self.send(json.dumps({'error':str(e)}).encode(),status=400)
+  if urlsplit(self.path).path=='/render-queue':
+   if self.headers.get('X-Neo')!='studio' or self.headers.get('Origin')!='http://'+self.headers.get('Host',''):return self.send_error(403)
+   try:
+    n=int(self.headers.get('Content-Length','0'))
+    if not 0<n<4096:raise ValueError()
+    o=json.loads(self.rfile.read(n))
+    return self.send(json.dumps(render_queue.submit(o.get('project'),o.get('format'))).encode(),status=202)
+   except (ValueError,OSError,KeyError,TypeError,AttributeError) as e:return self.send(json.dumps({'error':str(e)}).encode(),status=400)
+  if urlsplit(self.path).path=='/scene-animate':
+   if self.headers.get('X-Neo')!='studio' or self.headers.get('Origin')!='http://'+self.headers.get('Host',''):return self.send_error(403)
+   try:
+    n=int(self.headers.get('Content-Length','0'))
+    if not 0<n<8192:raise ValueError()
+    o=json.loads(self.rfile.read(n))
+    return self.send(json.dumps(scene_animator.submit(o.get('asset'),o.get('prompt'),o.get('quality','draft'),o.get('name'),bool(o.get('rife')),bool(o.get('upscale')),int(o.get('seed',42)))).encode(),status=202)
+   except (ValueError,OSError,KeyError,TypeError,AttributeError) as e:return self.send(json.dumps({'error':str(e)}).encode(),status=400)
+  if urlsplit(self.path).path in ('/mouth-rig','/mouth-rig/detect'):
+   if self.headers.get('X-Neo')!='studio' or self.headers.get('Origin')!='http://'+self.headers.get('Host',''):return self.send_error(403)
+   try:
+    n=int(self.headers.get('Content-Length','0'))
+    if not 0<n<262144:raise ValueError('bad size')
+    o=json.loads(self.rfile.read(n))
+    if urlsplit(self.path).path=='/mouth-rig/detect':
+     from PIL import Image as PILImage
+     asset=mouth_rig._safe(work,o.get('asset'),mouth_rig.ASSET_RE)
+     with PILImage.open(asset) as im:
+      return self.send(json.dumps(mouth_rig.detect_anchor(im)).encode())
+    return self.send(json.dumps(mouth_rig_queue.submit(o)).encode(),status=202)
+   except (ValueError,OSError,KeyError,TypeError,AttributeError) as e:return self.send(json.dumps({'error':str(e)}).encode(),status=400)
+  if urlsplit(self.path).path=='/universal-import':
+   if self.headers.get('X-Neo')!='studio' or self.headers.get('Origin')!='http://'+self.headers.get('Host',''):return self.send_error(403)
+   try:
+    n=int(self.headers.get('Content-Length','0'))
+    if not 0<n<8192:raise ValueError()
+    o=json.loads(self.rfile.read(n))
+    return self.send(json.dumps(universal_importer.submit(o.get('asset'),o.get('name'),o.get('view','front'))).encode(),status=202)
+   except (ValueError,OSError,KeyError,TypeError,AttributeError) as e:return self.send(json.dumps({'error':str(e)}).encode(),status=400)
   if urlsplit(self.path).path=='/rig-director-import':
    if self.headers.get('X-Neo')!='studio' or self.headers.get('Origin')!='http://'+self.headers.get('Host',''):return self.send_error(403)
    try:
@@ -350,6 +477,17 @@ class Page(h.BaseHTTPRequestHandler):
     return self.send(puppet_export.export_puppet(data[:split],data[split:]),'application/octet-stream')
    except (ValueError,zipfile.BadZipFile,RuntimeError,OSError) as e:
     self.send_response(400);self.send_header('Content-Type','text/plain; charset=utf-8');self.end_headers();self.wfile.write(str(e).encode());return
+  if urlsplit(self.path).path=='/character-delete':
+   if self.headers.get('X-Neo')!='studio' or self.headers.get('Origin')!='http://'+self.headers.get('Host',''):return self.send_error(403)
+   try:
+    n=int(self.headers.get('Content-Length','0'))
+    if not 0<n<4096:raise ValueError('bad size')
+    o=json.loads(self.rfile.read(n))
+    if not isinstance(o,dict):raise ValueError('bad request')
+    with lock:
+     result=character_delete.delete_character(work,o.get('name'),o.get('path'),character_views)
+    return self.send(json.dumps(result).encode())
+   except (ValueError,OSError,KeyError,TypeError,AttributeError) as e:return self.send(json.dumps({'error':str(e)}).encode(),status=400)
   if urlsplit(self.path).path.startswith('/character-views'):
    if self.headers.get('X-Neo')!='studio' or self.headers.get('Origin')!='http://'+self.headers.get('Host',''):return self.send_error(403)
    parts=urlsplit(self.path).path.split('/')

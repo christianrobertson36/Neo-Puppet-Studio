@@ -144,6 +144,30 @@ function compileScript(text,resolve,makeId,actionsAt,viewKeys){
   return {name:s.name,len:s.len,actors,dialogue:s.dialogue.map(({alias,...d})=>({...d,actorId:aliases.get(alias).id})),audio:s.audio.map(({alias,...c})=>({...c,actorId:alias==='-'?'':aliases.get(alias).id}))};
  });
 }
-const api={presets,keys,actionNames,formats,format,cleanKeys,addActions,activeAt,mouth,voiceFeatures,voiceTracker,chooseMouth,blinkAt,clipWindow,parseScript,compileScript};
+
+function sceneJobPayload(input={}){
+ const asset=String(input.asset||'').trim(),prompt=String(input.prompt||'').trim(),name=String(input.name||'').trim(),quality=input.quality;
+ if(!/^(Assets|Scenes)\/[A-Za-z0-9_-]{1,80}\.png$/.test(asset))throw Error('Choose a saved PNG still path such as Assets/scene_5.png');
+ if(!prompt||prompt.length>2000)throw Error('Enter an animation prompt (maximum 2,000 characters)');
+ if(!['draft','final'].includes(quality))throw Error('Quality must be draft or final');
+ if(name&&!/^[A-Za-z0-9_-]{1,60}$/.test(name))throw Error('Output name may use letters, numbers, underscores and hyphens (maximum 60 characters)');
+ const seed=Number(input.seed??42);
+ if(!Number.isInteger(seed)||seed<0||seed>4294967295)throw Error('Seed must be a whole number from 0 to 4294967295');
+ return {asset,prompt,quality,...(name?{name}:{}),rife:!!input.rife,upscale:!!input.upscale,seed};
+}
+function serverJobState(job){
+ const status=String(job?.status||'unknown');
+ return {status,done:status==='done',failed:['error','failed'].includes(status),running:['queued','running','rendering'].includes(status)};
+}
+function serverRenderShots(shots,pathFor){
+ const included=[],skipped=[];
+ for(const shot of shots||[]){
+  const scene=pathFor?pathFor(shot):shot?.scene;
+  if(/^Scenes\/[A-Za-z0-9_-]{1,80}\.(mp4|webm)$/.test(scene||''))included.push({name:shot.name,len:shot.len,scene});
+  else skipped.push(shot);
+ }
+ return {included,skipped};
+}
+const api={presets,keys,actionNames,formats,format,cleanKeys,addActions,activeAt,mouth,voiceFeatures,voiceTracker,chooseMouth,blinkAt,clipWindow,parseScript,compileScript,sceneJobPayload,serverJobState,serverRenderShots};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.NeoProduction=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
