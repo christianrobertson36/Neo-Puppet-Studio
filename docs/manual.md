@@ -614,7 +614,16 @@ Data lives in `/mnt/APP_POOL/rgbmocap` (repo in `app/`, projects in
   ARC leaves <4 GB "available" RAM and the app otherwise stops every job;
   automatic batching/Low Memory/OOM recovery still apply.
 
-## 18. Neo Studio v2 (port 31050)
+## 18. Web UI portals — standing rule (added 2026-12-31)
+
+**Every TrueNAS app installed or built on this server must have a working Web UI portal in Apps** (the "Web UI" button), pointing at the app's main web endpoint, verified with a live HTTP check before the work is reported done. This applies to all future apps, not just existing ones.
+
+- Custom (compose) apps: include an `x-portals` entry in the app config, e.g. `x-portals: [{name: "Web UI", scheme: "http", host: "192.168.1.177", port: <host port>, path: "/"}]`. Note: on TrueNAS 25.10, `app.update` does **not** regenerate portal metadata for custom apps (middleware TODO in `app/crud.py`), and some apps' update validation strips `x-portals`; if the button does not appear, also set the `portals` key in `/mnt/.ix-apps/app_configs/<app>/metadata.yaml` (same shape middleware writes at create time: `{"Web UI": "http://192.168.1.177:<port>/"}`) and run `midclt call app.metadata.generate`.
+- Apps with no web service at all (daemons, API-only services, headless workers) are exempt — record why. Current exemptions: tailscale, rust-desk (relay only), ollama (API only; UI is Open WebUI, which has its own portal), forgejo-runner, flaresolverr (API only), cloudflared, liv-reel-renderer (worker, network_mode: none).
+- Databases/redis/queues inside a stack stay internal; the parent app's portal points at the stack's main UI.
+- A full audit on 2026-12-31 gave every web-serving app a verified portal (including both DCAMs, Neo Studio production, VoiceStudio, qBittorrent-VPN, Documenso, Osmantic, CCI-to-ISO, LIV Full Song Studio).
+
+## 19. Neo Studio v2 (port 31050)
 
 Neo Studio v2 is a separate app (neo-studio-v2-dev) with the same tools
 plus a unified home dashboard at `/`: project/character/scene/export
@@ -629,7 +638,7 @@ every other v1 dev route is unchanged. Data is a snapshot copy of the
 dev data taken when v2 was installed, so v2 work does not disturb
 the 31048 dev app or 31047 production.
 
-## 19. Universal Standard Rig (v2 default import)
+## 20. Universal Standard Rig (v2 default import)
 
 Every character imported in v2 (POST /universal-import, alias
 /standard-import) is normalised to the Universal Standard Rig unless

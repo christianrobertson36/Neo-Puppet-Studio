@@ -41,6 +41,7 @@ import uuid
 import zipfile
 
 import fit_layers
+import psd_photoshop
 import puppet_identity
 import universal_triggers
 import native_walk
@@ -297,6 +298,11 @@ def combine_puppets(front, left, right, report=lambda *a: None, name=None):
     name: character name; sources are Skin-repaired and renamed from
     the Sid template identity to it.  Returns (combined_puppet_bytes,
     combined_psd_bytes, report_dict)."""
+    # Sources may be Photoshop-encoded exports; normalise them back
+    # to the internal RAW form the merge/repair steps parse.
+    front, left, right = (psd_photoshop.puppet_to_raw(front),
+                          psd_photoshop.puppet_to_raw(left),
+                          psd_photoshop.puppet_to_raw(right))
     if name:
         front, left, right = (_prepare(front, name), _prepare(left, name),
                               _prepare(right, name))
@@ -321,6 +327,10 @@ def combine_puppets(front, left, right, report=lambda *a: None, name=None):
     skin_file_path = skin_group_path[: -len("/+" + group_name)]
 
     merged_psd = _merge_psd(sources, group_name)
+    # Final export encoding: Photoshop-style RLE PSD (see
+    # psd_photoshop) - Ch renders the bare RAW form with
+    # colour-bar placeholders over Face/Mouth layers.
+    merged_psd = psd_photoshop.rewrite(merged_psd)
     skin, view_bounds, union = _merge_skin(sources, group_name)
     container_center = rg.center(union)
     view_centers = {v: rg.center(view_bounds[v]) for v, _k, _vis in VIEWS}
@@ -709,6 +719,9 @@ def validate_combined(puppet, psd=None):
     # exist in the Skin tree Ch resolves bindings through, artwork
     # must be the gathered PSD, and no Sid template reference may
     # survive in another character's puppet.
+    # Encoding must match a known-working (Photoshop-saved) puppet:
+    # RLE channels/composite, Unicode layer names, resources.
+    encoding = psd_photoshop.validate_psd_encoding(psd)
     skin_summary = universal_triggers.validate_skin_bindings(puppet, psd)
     identity = puppet_identity.validate_identity(puppet, psd, group_name)
     return {
@@ -730,6 +743,7 @@ def validate_combined(puppet, psd=None):
             for g in structure["trigger_groups"]],
         "unresolved_trigger_references": [],
         "skin_layers": skin_summary["skin_layers"],
+        "psd_encoding": encoding,
         "identity": identity,
         "psd_records": len(records),
         "psd_paths": len(psd_paths),

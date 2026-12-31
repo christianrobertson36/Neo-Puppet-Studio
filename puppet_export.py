@@ -3,6 +3,8 @@ import io
 import struct
 import zipfile
 
+import psd_photoshop
+
 def layout(data):
     f=io.BytesIO(data)
     def read(n):
@@ -80,6 +82,11 @@ def export_puppet(template, artwork, allow_geometry=False, retarget_geometry=Fal
         master=source.read(psds[0])
         if not compatible_layout(master,artwork,allow_geometry):
             raise ValueError("Artwork layout differs from master: layer names, bounds, hierarchy and canvas must match")
+        # Ship the PSD in Photoshop's on-disk encoding (RLE channels,
+        # Unicode layer names/IDs, RLE composite): Ch's decoder
+        # renders Neo's bare RAW encoding unreliably.
+        artwork=psd_photoshop.rewrite(artwork)
+        psd_photoshop.validate_psd_encoding(artwork)
         replacements={psds[0]:artwork}
         if retarget_geometry and layout(master)!=layout(artwork):
             import rig_geometry
