@@ -1,0 +1,64 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>Series | Neo Studio</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#101419;color:#fafbff;font:15px system-ui}
+header{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-bottom:1px solid #343b45;background:#191e26;padding:18px 5%}
+b{color:#bbf489}strong{font-size:19px;margin-right:auto}
+a,button,input,textarea{color:#ebf1fa;background:#252d38;border:1px solid #35404d;border-radius:8px;font:600 14px system-ui;padding:10px 14px;text-decoration:none}
+a:hover,button:hover{border-color:#bbf489}button{cursor:pointer}
+main{margin:32px auto;width:90%;max-width:1200px}h1{font-size:32px;margin:0 0 6px}h2{margin:28px 0 10px}
+p,small{color:#b2bdcc}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+.card{background:#191e26;border:1px solid #343b45;border-radius:12px;padding:16px}.card h3{margin:0 0 4px}
+.card .role{color:#bbf489;font-weight:700;font-size:13px}.card p{margin:8px 0 0}
+.card button{margin-top:12px;padding:6px 10px;font-size:13px}
+form{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}form input,form textarea{font-weight:400;flex:1;min-width:160px}
+#feedback{color:#ffcb94}ol{color:#b2bdcc;line-height:1.7}</style>
+<header><strong><b>NEO</b> / Series</strong><a href="/director">Director</a><a href="/">Puppet Studio</a><a href="/recordings">Recordings</a></header>
+<main>
+<h1 id=title>Series</h1><p id=meta></p><p id=feedback role=status></p>
+<h2>Characters</h2><div class=grid id=characters></div>
+<form id=add-character><input name=name placeholder="Character name" maxlength=120 required>
+<input name=role placeholder="Role" maxlength=120><input name=description placeholder="Description" maxlength=2000>
+<button>Add / update character</button></form>
+<h2>Locations</h2><div class=grid id=locations></div>
+<form id=add-location><input name=name placeholder="Location name" maxlength=120 required>
+<input name=description placeholder="Description" maxlength=2000>
+<button>Add / update location</button></form>
+<h2>Episodes</h2><ol id=episodes></ol>
+</main>
+<script>
+const el=id=>document.getElementById(id),seriesId='sid-victorious'
+const err=t=>el('feedback').textContent=t
+function card(item,kind){
+  const d=document.createElement('div');d.className='card'
+  const h=document.createElement('h3');h.textContent=item.name;d.append(h)
+  if(item.role){const r=document.createElement('div');r.className='role';r.textContent=item.role;d.append(r)}
+  const p=document.createElement('p');p.textContent=item.description||'';d.append(p)
+  const s=document.createElement('small');s.textContent=item.id;d.append(s)
+  const del=document.createElement('button');del.textContent='Delete'
+  del.onclick=async()=>{if(!confirm('Delete '+item.name+'?'))return
+    const r=await fetch('/api/series/'+seriesId+'/'+kind+'/'+item.id+'/delete',
+      {method:'POST',headers:{'X-Neo':'studio'},body:'{}'})
+    if(!r.ok){err('Delete failed.');return}load()}
+  d.append(document.createElement('br'),del);return d}
+async function load(){
+  try{
+    const r=await fetch('/api/series/'+seriesId);if(!r.ok)throw Error()
+    const s=await r.json();err('')
+    el('title').textContent=s.name+(s.tagline?' — '+s.tagline:'')
+    el('meta').textContent=[s.production,s.setting,s.tone,s.audience,s.format].filter(Boolean).join(' · ')
+    el('characters').replaceChildren(...s.characters.map(c=>card(c,'characters')))
+    el('locations').replaceChildren(...s.locations.map(l=>card(l,'locations')))
+    el('episodes').replaceChildren(...(s.episodes||[]).map(e=>{
+      const li=document.createElement('li');li.textContent=e.title;return li}))
+  }catch{err('Could not load series data. Try Refresh.')}}
+for(const kind of ['characters','locations']){
+  el('add-'+kind.slice(0,-1)).onsubmit=async e=>{
+    e.preventDefault();const f=e.target
+    const body=Object.fromEntries(new FormData(f))
+    const r=await fetch('/api/series/'+seriesId+'/'+kind,
+      {method:'POST',headers:{'X-Neo':'studio','Content-Type':'application/json'},
+       body:JSON.stringify(body)})
+    if(!r.ok){err('Save failed — check the name and lengths.');return}
+    f.reset();load()}}
+load()
+</script>

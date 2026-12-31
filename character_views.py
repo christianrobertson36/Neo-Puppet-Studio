@@ -18,6 +18,7 @@ class CharacterViews:
         self.lock = threading.RLock()
         self.pool = ThreadPoolExecutor(max_workers=2)
         self.running = set()
+        self.deleted = set()
 
     def _folder(self, key):
         if not re.fullmatch(r"[a-f0-9]{64}", key):
@@ -51,6 +52,7 @@ class CharacterViews:
             im.verify()
         key = hashlib.sha256(data).hexdigest()
         with self.lock:
+            self.deleted.discard(key)
             folder = self._folder(key)
             if not (folder / "views.json").exists():
                 folder.mkdir(exist_ok=True)
@@ -60,8 +62,16 @@ class CharacterViews:
             self._schedule(key)
             return self.get(key)
 
+    def forget(self, keys):
+        """Tombstone deleted characters so view workers cannot recreate them."""
+        with self.lock:
+            for key in keys:
+                if re.fullmatch(r"[a-f0-9]{64}", key):
+                    self.deleted.add(key)
+                    self.running.discard(key)
+
     def _schedule(self, key):
-        if key in self.running: return
+        if key in self.deleted or key in self.running: return
         if not any(v["state"] in ("waiting","queued") for v in self.get(key)["views"]): return
         self.running.add(key)
         self.pool.submit(self._run, key)
@@ -89,6 +99,7 @@ class CharacterViews:
 
     def _change(self,key,view,**changes):
         with self.lock:
+            if key in self.deleted: return
             record = self.get(key)
             next(v for v in record["views"] if v["view"]==view).update(changes)
             self._save(key,record)

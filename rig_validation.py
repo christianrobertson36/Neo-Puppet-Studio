@@ -142,7 +142,7 @@ def _native_points(data,result,masks):
         keys=('__user_origin','Neo Knee','Neo Ankle') if name.endswith('leg') else ('__user_origin','Neo Elbow','Neo Wrist')
         found={}
         for key in keys:
-            pattern='__user_origin' if key=='__user_origin' else r'\["'+re.escape(key)+r'"\]'
+            pattern=r'\["'+re.escape(key)+r'"\]'
             match=re.search(pattern+r'\s*=\s*\{\s*('+rig_geometry.NUM+r'),\s*('+rig_geometry.NUM+r'),',text)
             if not match:continue
             x,y=cx+float(match[1]),cy+float(match[2])
@@ -156,6 +156,62 @@ def _native_points(data,result,masks):
                 if not contact:issue(result,'warning','attachment-alpha',name+' origin is not near solid torso pixels; review the attachment in Adobe.')
         if found:result['joints'][name]=found
         if '__user_origin' not in found:issue(result,'info','automatic-origin',name+' has no verified explicit origin; automatic/native placement may differ.')
+
+def _native_joint_tags(data,result,walk_behavior=False):
+    """Flag limbs/eyes with no Adobe joint tags: they import as unrigged
+    artwork in Character Animator (no elbow/knee bend, no walk), which
+    pixel/seam checks alone do not catch. A puppet with no Walk
+    behaviour and no Walk tags at all is an intentional front/idle
+    view (walking lives on the side profiles): report that as info,
+    not a warning, when Dragger handles and sticks are present."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            ropes=[n for n in z.namelist() if n.endswith('/projectdata.rope')]
+            if len(ropes)!=1:return
+            owners=native_walk.active_puppets(z.read(ropes[0]))
+    except (ValueError,OSError,zipfile.BadZipFile):
+        return
+    # Shoulder/Hip/Waist/Neck Walk tags are Body-owned (duplicating them
+    # on limb origins makes Ch report them unused); limbs carry the rest.
+    expected={
+        'left arm':('LeftElbow','LeftWrist'),
+        'right arm':('RightElbow','RightWrist'),
+        'left leg':('LeftKnee','LeftAnkle','LeftHeel','LeftToe'),
+        'right leg':('RightKnee','RightAnkle','RightHeel','RightToe'),
+    }
+    front_idle=(not walk_behavior
+                and not any('Adobe.Walk' in t for _,t in owners))
+    if not front_idle:
+        body=[t for path,t in owners if path.casefold().endswith('/body')]
+        if len(body)==1:
+            missing=[t for t in ('LeftShoulder','RightShoulder','LeftHip',
+                     'RightHip','Waist','Neck')
+                     if 'Adobe.Walk.'+t not in body[0]]
+            if missing:
+                issue(result,'warning','joint-tags','body missing Adobe Walk tags: '+', '.join(missing)+'. Walk needs Body-owned shoulder/hip/waist/neck handles.')
+        counts={}
+        for _,t in owners:
+            for tag in re.findall(r'\["(Adobe\.Walk\.[^"]+)"\]',t):
+                counts[tag]=counts.get(tag,0)+1
+        dup=sorted(t for t,c in counts.items() if c>1)
+        if dup:
+            issue(result,'warning','duplicate-walk-tags','Duplicate Walk tags (Ch reports the extra handles unused): '+', '.join(dup))
+    for name,tags in expected.items():
+        matches=[t for path,t in owners if path.casefold().endswith('/body parts/'+name)]
+        if len(matches)!=1:continue
+        missing=[t for t in tags if 'Adobe.Walk.'+t not in matches[0]]
+        if missing and front_idle:
+            if 'Adobe.Dragger.Draggable' in matches[0] and 'Stick' in matches[0]:
+                issue(result,'info','front-idle-rig',name+' has Dragger/stick handles and no Walk tags (front idle/talk view; walking uses a side profile).')
+            else:
+                issue(result,'warning','joint-tags',name+' has no Walk tags and no Dragger/stick handles; it imports as unrigged artwork.')
+        elif missing:
+            issue(result,'warning','joint-tags',name+' missing Adobe joint tags: '+', '.join(missing)+'. This limb will not bend/walk correctly in Character Animator; use the walk/jet rig export or tag handles in Adobe.')
+    for side in ('Left','Right'):
+        matches=[t for path,t in owners if path.casefold().endswith('/head parts/'+side.casefold()+' eye')]
+        if len(matches)==1 and 'Adobe.Face.'+side+'Eye' not in matches[0]:
+            issue(result,'warning','eye-tag',side.lower()+' eye missing Adobe.Face.'+side+'Eye tag; eye tracking/blink may not bind in Character Animator.')
+
 
 def inspect_puppet(data,native=None):
     artwork=puppet_export.master_artwork(data)
@@ -173,6 +229,7 @@ def inspect_puppet(data,native=None):
         issue(result,'warning','trigger-references','Unresolved native trigger references: '+', '.join(native['unresolved_trigger_references'])[:300])
     if not native.get('trigger_groups'):issue(result,'info','native-triggers','No native trigger groups detected. Director actions are independent.')
     _native_points(data,result,masks)
+    _native_joint_tags(data,result,native['walk_behavior'])
     try:motion=director_puppets.motion_pack(data)
     except (ValueError,OSError,IndexError,StopIteration,OverflowError,struct.error):motion=None
     result['director_actions']=motion[1]['actions'][:] if motion else []

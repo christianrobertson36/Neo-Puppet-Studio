@@ -1,0 +1,127 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>Neo • Auto Mouth Rig</title>
+<style>
+body{background:#151923;color:#eee;font:15px system-ui;max-width:980px;margin:3% auto;padding:0 18px}
+a{color:#c1fa89}h1{color:#bbf489}label{display:block;margin:12px 0 4px;color:#b2bdcc}
+input,select,textarea{width:100%;background:#222938;color:#eee;border:1px solid #35404d;border-radius:8px;padding:9px;box-sizing:border-box}
+button{background:#bbf489;color:#12231b;border:0;border-radius:8px;padding:11px 18px;font:700 15px system-ui;cursor:pointer;margin:14px 8px 0 0}
+button.secondary{background:#252d38;color:#ebf1fa;border:1px solid #35404d}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:0 22px}@media(max-width:700px){.grid{grid-template-columns:1fr}}
+#stage{position:relative;background:#0c0f14;border:1px solid #35404d;border-radius:10px;min-height:180px;overflow:hidden}
+#stage img{width:100%;display:block}
+#marker{position:absolute;width:34px;height:16px;border:2px solid #ff5f56;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none}
+#eyeMarker{position:absolute;width:44px;height:12px;border:2px solid #57d7ff;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none}
+small{color:#93a2b5}#status{white-space:pre-wrap;background:#10141c;padding:14px;border-radius:10px;margin-top:16px}
+</style>
+<a href="/">Studio</a> · <a href="/director">Director</a> · <a href="/manual">Manual</a>
+<h1>Auto Mouth Rig</h1>
+<p>Places a clay mouth on a tracked face anchor — no regenerated face, so the mouth cannot float.
+Pick a scene clip and dialogue audio, set the mouth anchor on the first frame (click the still, then nudge),
+choose the view, and render. Profile views use a wedge mouth at the face edge.
+Tick <b>stabilise eyes</b> for characters whose eyes morph in the Wan clip (e.g. Barry).</p>
+
+<div class=grid>
+<div>
+<label>Scene clip (Scenes/)</label><select id=clip></select>
+<label>Dialogue audio (Audio/, wav gives energy timing)</label><select id=audio></select>
+<label>Reference still for anchor (Assets/)</label><select id=still></select>
+<label>Character</label><input id=character value="Sid">
+<label>Dialogue text</label><textarea id=text rows=3>Sharon! Council's refused the bin again.</textarea>
+</div>
+<div>
+<label>View</label>
+<select id=view><option>front</option><option>three-quarter</option>
+<option>profile-left</option><option>profile-right</option></select>
+<div class=grid>
+<div><label>Line start (s)</label><input id=start type=number step=0.01 value=0></div>
+<div><label>Line end (s)</label><input id=end type=number step=0.01 value=5></div>
+<div><label>Shot duration (s)</label><input id=duration type=number step=0.1 value=5></div>
+<div><label>Mouth width (0–1 of frame)</label><input id=mw type=number step=0.001 value=0.045></div>
+</div>
+<label><input id=blink type=checkbox checked style="width:auto"> Blink overlay</label>
+<label><input id=stabilise type=checkbox style="width:auto"> Stabilise eyes (replace morphing eyes)</label>
+<button class=secondary id=detect>Auto-detect anchor from still</button>
+<button id=render>Render mouth rig</button>
+</div>
+</div>
+
+<label>Anchor — click on the mouth, red = mouth, blue = eyes. Sliders nudge precisely.</label>
+<div id=stage><img id=preview alt="reference still"><div id=marker></div><div id=eyeMarker></div></div>
+<div class=grid>
+<div><label>Mouth X <span id=mxVal></span></label><input id=mx type=range min=0 max=1 step=0.001 value=0.5></div>
+<div><label>Mouth Y <span id=myVal></span></label><input id=my type=range min=0 max=1 step=0.001 value=0.32></div>
+<div><label>Eyes X</label><input id=ex type=range min=0 max=1 step=0.001 value=0.5></div>
+<div><label>Eyes Y</label><input id=ey type=range min=0 max=1 step=0.001 value=0.24></div>
+</div>
+<small>Auto-detect is an estimate (clay faces defeat normal detectors) — always check the marker sits on the mouth before rendering.</small>
+<div id=status>Loading library…</div>
+
+<script>
+const el=id=>document.getElementById(id);
+const headers={'X-Neo':'studio','Content-Type':'application/json'};
+function marker(){
+  el('marker').style.left=(el('mx').value*100)+'%';
+  el('marker').style.top=(el('my').value*100)+'%';
+  el('eyeMarker').style.left=(el('ex').value*100)+'%';
+  el('eyeMarker').style.top=(el('ey').value*100)+'%';
+  el('mxVal').textContent=Number(el('mx').value).toFixed(3);
+  el('myVal').textContent=Number(el('my').value).toFixed(3);
+}
+['mx','my','ex','ey'].forEach(id=>el(id).oninput=marker);
+el('stage').onclick=e=>{
+  const r=el('stage').getBoundingClientRect();
+  el('mx').value=((e.clientX-r.left)/r.width).toFixed(3);
+  el('my').value=((e.clientY-r.top)/r.height).toFixed(3);
+  marker();
+};
+async function loadLibrary(){
+  const files=await (await fetch('/library')).json();
+  const fill=(id,prefix,exts)=>{
+    el(id).innerHTML=files.filter(f=>f.startsWith(prefix)&&exts.some(x=>f.endsWith(x)))
+      .map(f=>`<option>${f}</option>`).join('')||'<option value="">(none found)</option>';
+  };
+  fill('clip','Scenes/',['.mp4','.webm']);
+  fill('audio','Audio/',['.wav','.bin','.mp3']);
+  fill('still','Assets/',['.png']);
+  preview(); el('status').textContent='Ready.';
+}
+function preview(){ if(el('still').value) el('preview').src='/'+el('still').value; }
+el('still').onchange=preview;
+el('detect').onclick=async()=>{
+  el('status').textContent='Detecting anchor…';
+  const r=await fetch('/mouth-rig/detect',{method:'POST',headers,
+    body:JSON.stringify({asset:el('still').value})});
+  const a=await r.json();
+  if(!r.ok){el('status').textContent='Detect failed: '+(a.error||r.status);return;}
+  el('mx').value=a.x; el('my').value=a.y; el('mw').value=a.w;
+  if(a.eyes){el('ex').value=a.eyes.x; el('ey').value=a.eyes.y;}
+  marker();
+  el('status').textContent=`Anchor estimated (${a.method}, confidence ${a.confidence}). Nudge the marker onto the mouth if needed.`;
+};
+el('render').onclick=async()=>{
+  const duration=Number(el('duration').value);
+  const spec={name:'Mouth rig - '+el('character').value,duration,
+    width:1920,height:1080,audio:el('audio').value||null,
+    shots:[{clip:el('clip').value,start:0,end:duration}],
+    segments:[{start:0,end:duration,character:el('character').value,
+      blink:el('blink').checked,stabilise_eyes:el('stabilise').checked,seed:1,
+      anchor:{x:Number(el('mx').value),y:Number(el('my').value),
+        w:Number(el('mw').value),view:el('view').value,
+        eyes:{x:Number(el('ex').value),y:Number(el('ey').value),
+              w:Number(el('mw').value)*1.1}},
+      lines:[{start:Number(el('start').value),end:Number(el('end').value),
+              text:el('text').value}]}]};
+  const r=await fetch('/mouth-rig',{method:'POST',headers,body:JSON.stringify(spec)});
+  const job=await r.json();
+  if(!r.ok){el('status').textContent='Render rejected: '+(job.error||r.status);return;}
+  el('status').textContent='Rendering job '+job.id+'…';
+  const poll=setInterval(async()=>{
+    const s=await (await fetch('/mouth-rig/status?id='+job.id)).json();
+    el('status').textContent=`Job ${s.id}: ${s.status} ${Math.round((s.progress||0)*100)}%`+
+      (s.file?`\nDone: Exports/${s.file} — see Recordings gallery.`:'')+
+      (s.error?'\nError: '+s.error:'');
+    if(s.status==='done'||s.status==='failed')clearInterval(poll);
+  },2000);
+};
+marker(); loadLibrary();
+</script>

@@ -1,0 +1,20 @@
+<!doctype html><meta charset=utf-8><title>Neo Script Editor</title>
+<style>body{background:#151923;color:#eee;font:16px system-ui;max-width:1100px;margin:3% auto;padding:0 16px}a{color:#c1fa89;margin-right:12px}textarea,input,select{width:100%;background:#222938;color:#eee;border:1px solid #445;border-radius:8px;padding:10px;box-sizing:border-box}textarea{height:340px}button{background:#bbf489;color:#12231b;border:0;border-radius:8px;padding:11px 16px;font-weight:700;cursor:pointer;margin:8px 8px 8px 0}pre{white-space:pre-wrap;background:#10141c;padding:14px;border-radius:8px;max-height:420px;overflow:auto}.row{display:grid;grid-template-columns:1fr 1fr;gap:14px}</style>
+<a href="/">Studio</a><a href="/director">Director</a><a href="/series">Series</a><a href="/voice">Voices</a><a href="/integrations">Integrations</a><a href="/manual">Manual</a>
+<h1>Script Editor + Automatic Director</h1>
+<p>Paste a script. Use <code>INT. LIVING ROOM - DAY</code>, <code>SID:</code> or <code>Sid (angry):</code>, <code>[camera: close-up]</code>, <code>SFX:</code> / <code>MUSIC:</code>. Build creates a Director project; Synthesise voices uses Voicebox.</p>
+<input id=title placeholder="Episode title" value="Bin and Gone">
+<textarea id=script>TITLE: Bin and Gone
+INT. SID LIVING ROOM - DAY
+[camera: wide]
+SID (angry): They refused the bin again, Sharon. One crisp packet!
+SHARON (dry): It was your crisp packet, Sid.
+BARRY (smug): I reported it to the council. For the community.
+SID (pointing): You reported my bin, Barry?
+SFX: doorbell
+MUSIC: cheeky sting</textarea>
+<button onclick="act('parse')">Parse</button><button onclick="act('build')">Build Director project</button><button onclick="act('voice')">Build + synthesise voices</button>
+<pre id=out>Ready.</pre>
+<script>
+async function act(kind){out.textContent='Working…';let url=kind=='parse'?'/api/script/parse':'/api/script/build';let r=await fetch(url,{method:'POST',headers:{'X-Neo':'studio','Content-Type':'application/json'},body:JSON.stringify({title:title.value,text:script.value,synthesize:kind=='voice'})});out.textContent=JSON.stringify(await r.json(),null,2)}
+</script>

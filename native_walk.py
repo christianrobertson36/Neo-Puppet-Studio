@@ -123,8 +123,10 @@ def inspect(template):
         ropes=[n for n in z.namelist() if n.endswith("/projectdata.rope")]
         if len(ropes)!=1:raise ValueError("Expected one native project log")
         puppets=active_puppets(z.read(ropes[0]))
-    top=puppets  # Walk may be bound to a nested puppet, as in Adobe Jet.
-    behaviors=sorted(set(re.findall(r'_behaviorPPath = PPath\{\s*p = "/\$Behaviors/([^"]+)"', "\n".join(t for _,t in top))))
+    # Ch lists/drives behaviours bound to the ROOT puppet only; a Walk
+    # on a nested group is invisible in the Rig panel and does not walk.
+    roots=[t for _,t in puppets if '_isRootInPuppetFile = true' in t]
+    behaviors=re.findall(r'_behaviorPPath = PPath\{\s*p = "/\$Behaviors/([^"]+)"', roots[0]) if len(roots)==1 else []
     tags=sorted(set(re.findall(r'\["Adobe\.Walk\.([^"]+)"\]\s*=',"\n".join(t for _,t in puppets))))
     # Report PSD view groups separately from tags; head-only groups do not establish body walking.
     _,records=puppet_export.layout(artwork)
@@ -148,6 +150,7 @@ def inspect(template):
         if side+"Knee" not in tags:missing.append(side+" knee")
         if side+"Ankle" not in tags and side+"Heel" not in tags:missing.append(side+" ankle or heel")
     walk=any(re.fullmatch(r"Adobe\.Walk\d*\.js",name,re.I) for name in behaviors)
+    walk_anywhere=any(re.search(r'p = "/\$Behaviors/Adobe\.Walk\d*\.js"',t) for _,t in puppets)
     walk_owners=[]
     for path,body in puppets:
         for match in re.finditer(r'_behaviorPPath = PPath\{\s*p = "/\$Behaviors/Adobe\.Walk\d*\.js",\s*\},\s*_sparseParams = \{(.*?)\n\s*\},\s*_uiName',body,re.S):
@@ -155,6 +158,6 @@ def inspect(template):
             walk_owners.append({"path":path,"parameters":params})
     profile_names={a["name"].lower() for a in angle_groups if a["has_both_leg_layers"]}
     two_profiles=bool(profile_names & {"left profile","left quarter"}) and bool(profile_names & {"right profile","right quarter"})
-    return {**authored_structure(puppets),"face_artwork":face_artwork(artwork),"body_bindings":body_bindings(puppets),"walk_behavior":walk,"behaviors":behaviors,"walk_tags":tags,"missing_leg_tags":missing,"view_groups":angle_groups,
+    return {**authored_structure(puppets),"face_artwork":face_artwork(artwork),"body_bindings":body_bindings(puppets),"walk_behavior":walk,"walk_nested_only":bool(walk_anywhere and not walk),"behaviors":behaviors,"walk_tags":tags,"missing_leg_tags":missing,"view_groups":angle_groups,
             "two_body_views_detected":two_profiles,"candidate":walk and not missing and two_profiles,
             "walk_owners":walk_owners,"note":"Structural inspection only. "+("Native Walk detected without two directional body groups; single-view walking is possible. " if walk and not two_profiles else "")+"Confirm handles, keyboard Start and movement in Adobe. "+str(walk_owners)}

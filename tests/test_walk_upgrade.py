@@ -86,7 +86,7 @@ class WalkUpgradeTests(unittest.TestCase):
         triggers={t['key']:t for g in info['trigger_groups'] for t in g['triggers']}
         self.assertEqual(set(triggers),{'B','N'})
         self.assertEqual(len(triggers['B']['targets']),2)
-        self.assertEqual(info['walk_owners'][0]['parameters']['armSwing'],'50')
+        self.assertEqual(info['walk_owners'][0]['parameters']['armSwing'],'22')
         self.assertTrue(all('Adobe.HandleFixer.Fixed' not in t for p,t in new.items() if p.endswith(' Leg')))
 
 if __name__=='__main__':unittest.main()

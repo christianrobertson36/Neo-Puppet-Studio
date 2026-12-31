@@ -68,6 +68,21 @@
 <button id=lyricPlan>Preview scene plan</button> <button id=lyricBuild class=go>Create music video project</button> <button id=lyricExport>Build &amp; export</button><small>Two singers alternate lyric lines. Plain lyrics use estimated phrase timing; LRC uses your timestamps. Intro is only used for plain lyrics.</small>
 <pre id=lyricReport style="white-space:pre-wrap;max-height:180px;overflow:auto"></pre>
 </section>
+<section id=serverJobs style="width:100%">
+<div class=serverGrid>
+<label>Scene still path <input id=sceneAsset list=sceneAssetList placeholder="Assets/scene_5.png" autocomplete=off></label><datalist id=sceneAssetList></datalist>
+<button id=sceneAssetRefresh type=button>Refresh stills</button>
+<button id=sceneAssetCurrent type=button>Use current scene still</button>
+<label>Output name <input id=sceneJobName maxlength=60 placeholder="scene_5" autocomplete=off></label>
+<label>Seed <input id=sceneSeed type=number min=0 max=4294967295 step=1 value=42></label>
+<label><input id=sceneRife type=checkbox> RIFE ×2</label>
+<label><input id=sceneUpscale type=checkbox> Upscale 1080×1920</label>
+</div>
+<textarea id=scenePrompt rows=3 maxlength=2000 aria-label="Animation prompt" placeholder="Animation prompt — describe the movement and keep characters grounded, e.g. Sid sings and strums in time, feet planted on the floor, subtle camera push-in"></textarea>
+<div class=serverActions><button id=sceneAnimateDraft class=go>Animate scene · Draft</button><button id=sceneAnimateFinal>Animate scene · Final</button><button id=sceneUse hidden>Use in current scene</button><a id=sceneJobDownload hidden target=_blank rel=noopener>Open animated clip</a><output id=sceneJobStatus role=status aria-live=polite>Choose a saved PNG still, enter a prompt, then animate on the server.</output></div>
+<div class=serverActions><button id=serverRender class=go>Render on server</button><a id=serverRenderDownload hidden target=_blank rel=noopener>Download server render</a><a href=/recordings target=_blank rel=noopener>Recordings</a><output id=serverRenderStatus role=status aria-live=polite>Saves the current project first and renders its animated scene clips in the selected Video format.</output></div>
+<small>Draft is the fast Wan 2.2 preview; Final is the higher-quality pass. Animated clips are saved under Scenes/. Server render stitches animated scene clips plus the soundtrack; puppet/still shots are skipped after confirmation. Reusing an output name overwrites that clip.</small>
+</section>
 <label id=exportFormatLabel>Video <select id=exportFormat><option value=landscape>16:9 · 1080p</option><option value=portrait>9:16 · Shorts</option></select></label>
 <section id=filmTimelinePanel><div id=filmSceneStrip aria-label="Film scenes" style="display:flex;gap:3px;min-height:30px"></div><div style="position:relative;height:8px;background:#111923;border-radius:4px;margin:5px 0"><div id=filmPlayhead style="position:absolute;left:0;width:3px;height:8px;background:#c1fa89"></div></div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><select id=timelineActor aria-label="Timeline character"></select><span id=timelineSceneTime></span><button id=fitAudioLength>Fit final scene to audio</button></div><div id=filmCueRows style="display:grid;gap:5px;margin-top:6px"></div></section>
 <dialog id=filmCheckDialog style="background:#202532;color:white;border:1px solid #626a80;border-radius:12px;width:min(720px,92vw);max-height:85vh"><h2 style="margin:0 0 8px">Video project check</h2><p id=filmCheckSummary></p><textarea id=filmCheckReport readonly rows=10 style="width:100%;background:#151923;color:white"></textarea><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button id=filmCheckCopy>Copy report</button><button id=filmCheckClose>Close</button><button id=filmCheckProceed>Export video</button></div><p id=filmCheckNote role=status></p></dialog><div id=trackrow><select id=scenes aria-label="Scenes"></select><input id=sceneName aria-label="Scene name" value="Christmas room"><label>Seconds <input style="width:58px" type=number min=.1 step=.1 value=8 id=lengthS></label>
@@ -1064,8 +1079,153 @@ q('openProject').onclick=async()=>{let path=q('projects').value;if(!path||!confi
  if(a.soundPath&&/^Audio\/[\w-]+\.bin$/.test(a.soundPath)){let r=await fetch('/'+a.soundPath);if(!r.ok)throw Error('Missing soundtrack');let f=new File([await r.blob()],'Music',{type:a.mime});q('hfile').onchange({target:{files:[f]}});soundPath=a.soundPath}
  else{song.removeAttribute('src');song.load();soundFile=soundPath=null}
  film=a.shots;q('exportFormat').value=P.formats[a.format]?a.format:'landscape';q('exportFormat').dispatchEvent(new Event('change'));triggerMap=P.cleanKeys(a.triggers);q('triggerRecord').checked=!!a.triggerRecord;showTriggerMap();q('projectName').value=a.name;q('bodyMotion').value=a.motion;motionSetting();switchShot(0);restoreLyricDraft(a.lyricsDraft);note('Opened • '+a.name)}catch(e){note('Open failed • '+e.message)}}
+
+let sceneJobBusy=false,serverRenderBusy=false,lastSceneJob=null;
+function refreshSceneAssets(){
+ const list=q('sceneAssetList');if(!list)return;
+ const stills=files.filter(path=>/^(Assets|Scenes)\/[A-Za-z0-9_-]{1,80}\.png$/.test(path)).sort();
+ list.replaceChildren(...stills.map(path=>new Option(path,path)));
+ const current=paths.get(scene);
+ if(!q('sceneAsset').value&&current&&/^(Assets|Scenes)\/[A-Za-z0-9_-]{1,80}\.png$/.test(current))q('sceneAsset').value=current;
+}
+async function refreshServerLibrary(file){
+ const selected=q('projects').value;
+ try{files=await getJSON('library')}catch{}
+ if(file&&!files.includes(file))files.push(file);
+ refreshProjects();if(selected&&files.includes(selected))q('projects').value=selected;
+ buildLibrary();
+}
+async function serverJSON(path,options={}){
+ const response=await fetch(path,{cache:'no-store',...options});
+ let data=null;try{data=await response.json()}catch{}
+ if(!response.ok){
+  const error=Error(data?.error||('Server request failed ('+response.status+')'));
+  error.status=response.status;throw error;
+ }
+ return data;
+}
+function serverJobText(label,job,started){
+ const seconds=Math.max(0,Math.floor((Date.now()-started)/1000));
+ const elapsed=String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');
+ const detail=job.file||job.name||job.project||'';
+ return label+' • '+job.status+' • '+elapsed+(detail?' • '+detail:'');
+}
+async function pollServerJob(kind,job,output,label){
+ const started=Date.now();let failures=0;
+ output.textContent=serverJobText(label,job,started);
+ while(true){
+  await new Promise(resolve=>setTimeout(resolve,2500));
+  let current;
+  try{
+   current=await serverJSON('/'+kind+'-status?id='+encodeURIComponent(job.id));
+  }catch(error){
+   if(error.status)throw error;
+   if(++failures>=40)throw Error('Lost contact while polling job '+job.id+'; it may still be running on the server');
+   output.textContent=label+' • connection lost, retrying…';
+   continue;
+  }
+  failures=0;output.textContent=serverJobText(label,current,started);
+  const state=P.serverJobState(current);
+  if(state.done)return current;
+  if(state.failed)throw Error(current.error||(label+' failed'));
+ }
+}
+function setSceneJobDisabled(disabled,quality){
+ for(const id of ['sceneAsset','sceneAssetRefresh','sceneAssetCurrent','sceneJobName','sceneSeed','sceneRife','sceneUpscale','scenePrompt','sceneAnimateDraft','sceneAnimateFinal'])q(id).disabled=disabled;
+ q('sceneAnimateDraft').textContent=disabled&&quality==='draft'?'Animating scene · Draft…':'Animate scene · Draft';
+ q('sceneAnimateFinal').textContent=disabled&&quality==='final'?'Animating scene · Final…':'Animate scene · Final';
+}
+async function animateScene(quality){
+ if(sceneJobBusy)return;
+ const output=q('sceneJobStatus');let payload;
+ try{
+  payload=P.sceneJobPayload({asset:q('sceneAsset').value,prompt:q('scenePrompt').value,quality,name:q('sceneJobName').value,rife:q('sceneRife').checked,upscale:q('sceneUpscale').checked,seed:q('sceneSeed').value});
+ }catch(error){output.textContent=error.message;return}
+ sceneJobBusy=true;setSceneJobDisabled(true,quality);
+ q('sceneUse').hidden=true;q('sceneJobDownload').hidden=true;
+ output.textContent='Queueing '+quality+' scene animation on the server…';
+ try{
+  const job=await serverJSON('/scene-animate',{method:'POST',headers:{'X-Neo':'studio','Content-Type':'application/json'},body:JSON.stringify(payload)});
+  const done=await pollServerJob('scene',job,output,'Animate scene · '+(quality==='final'?'Final':'Draft'));
+  lastSceneJob=done;await refreshServerLibrary(done.file);
+  const link=q('sceneJobDownload');link.href='/'+done.file;link.hidden=false;q('sceneUse').hidden=false;
+  output.textContent='Done • '+done.file+' — use it in the current scene or open the clip.';
+  note('Animated scene saved • '+done.file);
+ }catch(error){
+  output.textContent='Animate scene failed • '+error.message;note(output.textContent);
+ }finally{sceneJobBusy=false;setSceneJobDisabled(false,quality)}
+}
+q('sceneAnimateDraft').onclick=()=>animateScene('draft');
+q('sceneAnimateFinal').onclick=()=>animateScene('final');
+q('sceneAssetRefresh').onclick=async()=>{
+ const output=q('sceneJobStatus');q('sceneAssetRefresh').disabled=true;
+ try{await refreshServerLibrary();output.textContent='Still list refreshed • choose a PNG path or type one.'}
+ catch(error){output.textContent='Refresh failed • '+error.message}
+ finally{if(!sceneJobBusy)q('sceneAssetRefresh').disabled=false}
+};
+q('sceneAssetCurrent').onclick=async()=>{
+ const output=q('sceneJobStatus');
+ const image=q('hscene').value==='Custom'?scene:q('hscene').value==='Club'?pics[13]:null;
+ if(!image||isSceneVideo(image)){output.textContent='The current scene has no still image; choose a saved PNG path instead.';return}
+ q('sceneAssetCurrent').disabled=true;
+ try{
+  const path=await storeImage(image);await refreshServerLibrary(path);q('sceneAsset').value=path;
+  if(!q('sceneJobName').value)q('sceneJobName').value=path.split('/').pop().replace(/\.png$/,'').slice(0,60);
+  output.textContent='Current scene still selected • '+path;
+ }catch(error){output.textContent='Could not save the current still • '+error.message}
+ finally{if(!sceneJobBusy)q('sceneAssetCurrent').disabled=false}
+};
+q('sceneUse').onclick=async()=>{
+ const output=q('sceneJobStatus');
+ if(!lastSceneJob?.file)return;
+ if(!canEditProduction()){output.textContent='Pause playback/recording before using the animated clip in the current scene.';return}
+ productionBusy=true;q('sceneUse').disabled=true;
+ try{
+  if(!files.includes(lastSceneJob.file))files.push(lastSceneJob.file);
+  const video=await sceneAt(lastSceneJob.file);
+  stopSceneVideo();scene=video;q('hscene').value='Custom';q('lengthS').value=Math.min(3600,video.duration);
+  rememberShot(true);jump(base(shot));updateList();
+  output.textContent='Animated clip is now the current scene • '+lastSceneJob.file;
+  note('Animated scene applied • save the project before rendering');
+ }catch(error){output.textContent='Could not use animated clip • '+error.message}
+ finally{productionBusy=false;q('sceneUse').disabled=false}
+};
+async function renderOnServer(){
+ if(serverRenderBusy)return;
+ const output=q('serverRenderStatus'),button=q('serverRender');
+ if(!readyDesk||recording.busy||playing||making||clipLoading||productionBusy){output.textContent='Pause playback/recording and wait for other work before rendering on the server.';return}
+ serverRenderBusy=true;button.disabled=true;button.textContent='Rendering on server…';q('serverRenderDownload').hidden=true;
+ try{
+  halt();rememberShot();
+  const plan=P.serverRenderShots(film,shotData=>paths.get(shotData.scene));
+  if(!plan.included.length)throw Error('No animated scene clips in this project. Animate a scene, choose “Use in current scene”, then render; puppet/still shots are not rendered on the server.');
+  if(plan.skipped.length&&!confirm('Server render only stitches animated scene clips. '+plan.skipped.length+' puppet/still shot(s) will be skipped. Continue?')){
+   output.textContent='Server render cancelled; no shots were skipped.';return;
+  }
+  output.textContent='Saving current project before server render…';
+  const saved=await saveFilm();
+  if(!saved)throw Error('The current project could not be saved; pause playback/recording and try again.');
+  let project=saved;
+  if(plan.skipped.length){
+   project='Projects/ServerRender_'+uid()+'.json';
+   await put(project,JSON.stringify({name:q('projectName').value+' (server render)',format:q('exportFormat').value,soundPath,shots:plan.included}));
+   refreshProjects();q('projects').value=saved;
+  }
+  const format=q('exportFormat').value;
+  output.textContent='Queueing server render • '+plan.included.length+' animated shot(s) • '+format+(plan.skipped.length?' • '+plan.skipped.length+' skipped':'')+'…';
+  const job=await serverJSON('/render-queue',{method:'POST',headers:{'X-Neo':'studio','Content-Type':'application/json'},body:JSON.stringify({project,format})});
+  const done=await pollServerJob('render',job,output,'Render on server');
+  await refreshServerLibrary(done.file?'Exports/'+done.file:null);
+  const link=q('serverRenderDownload');link.href='/Exports/'+done.file;link.download=done.file;link.hidden=false;
+  output.textContent='Done • Exports/'+done.file+' — download it or open Recordings.';
+  note('Server render saved • Exports/'+done.file);
+ }catch(error){
+  output.textContent='Render on server failed • '+error.message;note(output.textContent);
+ }finally{serverRenderBusy=false;button.disabled=false;button.textContent='Render on server'}
+}
+q('serverRender').onclick=renderOnServer;
 q('libraryButton').onclick=()=>q('actions').hidden=!q('actions').hidden
-function buildLibrary(){refreshProduction();let bar=q('actions');bar.replaceChildren()
+function buildLibrary(){refreshProduction();refreshSceneAssets();let bar=q('actions');bar.replaceChildren()
  function tile(name,im,fn,t=-1){let b=document.createElement('button');b.textContent=name;b.style.backgroundImage='url("'+im.src+'")';if(t>=0){b.style.backgroundSize='76px 76px';b.style.backgroundPosition=(-(t%2)*38)+'px '+(-Math.floor(t/2)*38)+'px'}b.onclick=fn;bar.append(b)}
  if(pics[15])tile('Room',pics[15],()=>{scene=pics[15];q('hscene').value='Custom'});if(pics[13])tile('Club',pics[13],()=>q('hscene').value='Club')
  function add(name,im,t){items.push(prop(name,im,960,650,38,true,'Still',t));editSet(true);refreshSet(items.length-1)}
@@ -1396,6 +1556,16 @@ window.addEventListener('keydown',e=>{if(false&&!timeline&&!p.hidden&&['ArrowLef
 #hd #panes{background:#202832;padding:12px;max-height:26vh;overflow:auto}#hd #panes[data-tab=Lyrics],#hd #panes[data-tab=Script]{max-height:42vh}#hd #panes input:not([type=range],[type=checkbox]){background:#121823;color:white;padding:7px;border:1px solid #465367;border-radius:6px;max-width:150px}
 #hd #panes #actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}#hd #panes #actions button{background-position:left center;background-size:contain;background-repeat:no-repeat;padding-left:48px;height:46px}
 #hd #filmTimelinePanel{width:100%}#hd #filmCheckDialog::backdrop{background:#0009}#hd #desk .transport{width:100%}#hd #desk #clockline{flex:1;min-width:130px}#hd #desk #exportFilm{background:#c1fa89;color:#152319;padding:10px 15px}#hd #desk #exportFilm:disabled{opacity:.5}#hd #desk{justify-content:center}#hd #dropScene,#hd #removeLayer{color:#ffb4ad;background:#473338}#hd #panes #setPanel{width:auto!important;flex:1}#hd #notice:empty{display:none}#hd #panes input[type=range]{accent-color:#baf785}
+#hd #serverJobs{display:grid;gap:8px;width:100%}
+#hd #serverJobs .serverGrid,#hd #serverJobs .serverActions{display:flex;align-items:center;gap:7px;flex-wrap:wrap;justify-content:center}
+#hd #serverJobs label{display:inline-flex;align-items:center;gap:6px}
+#hd #panes #serverJobs input:not([type=checkbox]){max-width:none}
+#hd #serverJobs #sceneAsset{width:min(360px,72vw)}
+#hd #serverJobs #sceneJobName{width:150px}#hd #serverJobs #sceneSeed{width:92px}
+#hd #serverJobs #scenePrompt{width:100%;box-sizing:border-box;background:#121823;color:white;padding:8px;border:1px solid #465367;border-radius:6px;font:14px system-ui;resize:vertical}
+#hd #serverJobs output{color:#c1fa89;font-size:12px;overflow-wrap:anywhere}
+#hd #serverJobs small{color:#bdc6d8;text-align:center}
+#hd #serverJobs button:disabled,#hd #serverJobs input:disabled,#hd #serverJobs textarea:disabled{opacity:.5;cursor:wait}
 </style><script>(()=>{
 const by=id=>document.getElementById(id),header=by('hd').querySelector('nav'),desk=by('desk')
 let link=document.createElement('a');link.href='/recordings';link.textContent='Recordings';link.target='_blank';link.rel='noopener';link.className='movies'
@@ -1427,7 +1597,8 @@ let music=tab('Audio','@hfile hvoc hsens productionAudio')
 let sens=document.createElement('label');sens.textContent='Sensitivity ';sens.append(by('hsens'));music.append(sens)
 tab('Timeline','filmTimelinePanel');tab('Lyrics','productionLyrics');tab('Script','productionScript');tab('Camera & keys','@camzoom @panX @panY putKey keys dropKey hframe')
 let proj=tab('Projects','projectName saveProject projects openProject projectBundleDownload projectBundleLabel setSave @setOpen')
-for(let a of desk.querySelectorAll('a'))lib.append(a)
+tab('Animate & render','serverJobs')
+for(let a of desk.querySelectorAll('a'))if(!by('serverJobs').contains(a))lib.append(a)
 let play=row(desk,'rewind filmPlay clockline timeFilm exportFormatLabel checkFilm exportFilm','transport')
 desk.prepend(play);desk.append(by('notice'));by('trackrow').hidden=true
 by('actions').hidden=false;by('libraryButton').hidden=true

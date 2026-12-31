@@ -66,11 +66,11 @@ def new_leg(text,side,points):
     if not text.endswith('\n}\n'):raise ValueError('Unsupported leg object')
     a=text.index('\n\t_origin = ');b=text.index('\n\t_originalTracking = ',a)
     names={k:'Neo '+k for k in ('Knee','Ankle','Heel','Toe')}
-    children=''.join(handle(names[k],['Walk.'+side+k]+(['Dragger.Draggable'] if k=='Heel' else [])) for k in names)
+    children=''.join(handle(names[k],['Walk.'+side+k]+(['Dragger.Draggable'] if k=='Ankle' else [])) for k in names)
     vectors={}
     for name,first,last in [('Neo Thigh Stick','Hip','Knee'),('Neo Shin Stick','Knee','Ankle'),('Neo Foot Stick','Heel','Toe')]:
         p,q=points[first],points[last]
-        center=interpolate(p,q,.5);start,end=interpolate(p,q,.16),interpolate(p,q,.84)
+        center=interpolate(p,q,.5);start,end=interpolate(p,q,.02),interpolate(p,q,.98)
         vectors[name]=(center,rg.subtract(start,center),rg.subtract(end,center))
         children+=handle(name,[])
     origin='\n\t_origin = Handle{\n\t\t_aChildren = {\n'+children+'\t\t},\n\t\t_bUserEditable = true,\n\t\t_locationTag = LocationTag{\n\t\t\tbindingId_ = false,\n\t\t\tname_ = "__user_origin",\n\t\t},\n\t\t_manualProperties = "",\n\t\t_sName = "'+side+' Leg",\n\t\t_tTags = {\n\t\t},\n\t},'
@@ -90,10 +90,12 @@ def user_origin(text):
     if not m:raise ValueError('Expected existing arm origin')
     return point(*m.groups())
 
-def add_body_handles(text,points):
+def add_body_handles(text,points,walk=True):
     marker='\t_origin = Handle{\n\t\t_aChildren = {\n\t\t},'
     if text.count(marker)!=1:raise ValueError('Unsupported custom body handles')
-    content=''.join(handle('Neo '+k,['Walk.'+k]) for k in points)
+    # Front view (walk=False) keeps the same body handles for idle/drag
+    # but with no Adobe.Walk tags: walking belongs to side profiles.
+    content=''.join(handle('Neo '+k,['Walk.'+k] if walk else []) for k in points)
     text=text.replace(marker,'\t_origin = Handle{\n\t\t_aChildren = {\n'+content+'\t\t},',1)
     return text.replace('\t_tTaggedLocations = {\n','\t_tTaggedLocations = {\n'+''.join(loc('Neo '+k,p) for k,p in points.items()),1)
 
@@ -159,7 +161,9 @@ def blink_binding(text,side,add_eye_tag=True):
 def author(old,owner,records,boxes,walk_template,empty_behaviors,report):
     body=owner+' Parts/Body'
     if body not in old or 'torso' not in boxes:raise ValueError('Missing native body/torso')
-    updated={owner:old[owner].replace(empty_behaviors,walk_template.replace('value = 0,','value = 50,',1),1)}
+    # Walk is added to the ROOT puppet by walk_upgrade.add_root_walk;
+    # the nested character group keeps its (empty) behaviour list.
+    updated={}
     body_center=rg.center(boxes['body'])
     body_points={}
     for side in ('Left','Right'):

@@ -1,0 +1,71 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>Neo Studio v2 — Home</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0e1116;color:#eef2f8;font:15px system-ui}
+header{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-bottom:1px solid #2b333f;background:#161c24;padding:14px 4%}
+header b{color:#bbf489}header strong{font-size:19px;margin-right:auto}
+a,button{color:#e8eef7;background:#222b36;border:1px solid #35414f;border-radius:8px;font:600 13px system-ui;padding:8px 12px;text-decoration:none;cursor:pointer}
+a:hover,button:hover{border-color:#bbf489}.go{background:#bbf489;color:#12231b;border-color:#bbf489}
+main{margin:26px auto;width:92%;max-width:1400px}h1{font-size:28px;margin:0 0 4px}h2{font-size:18px;margin:26px 0 10px}
+.sub{color:#9fb0c3}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:16px}
+.card{background:#161c24;border:1px solid #2b333f;border-radius:12px;padding:16px}.card .n{font-size:30px;font-weight:700;color:#bbf489}
+.card .l{color:#9fb0c3;font-size:13px;margin-top:2px}
+.pipe{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}
+.step{background:#161c24;border:1px solid #2b333f;border-radius:12px;padding:14px}.step b{display:block;margin-bottom:4px}
+.step span{color:#9fb0c3;font-size:13px}.step .no{color:#bbf489;font-weight:700}
+table{width:100%;border-collapse:collapse;background:#161c24;border:1px solid #2b333f;border-radius:12px;overflow:hidden}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid #232b36;font-size:14px}th{color:#9fb0c3;font-weight:600}
+.badge{border-radius:20px;padding:2px 9px;font-size:12px;font-weight:700}.ok{background:#1d3320;color:#9fe870}.bad{background:#3d1f1f;color:#ff9d94}.warn{background:#38300f;color:#ffd97a}.dim{background:#222b36;color:#9fb0c3}
+#jobs div{padding:7px 0;border-bottom:1px solid #232b36;font-size:14px}.muted{color:#9fb0c3}
+.links{display:flex;gap:8px;flex-wrap:wrap}
+</style>
+<header><strong><b>NEO STUDIO</b> v2</strong>
+<a class=go href="/studio">Puppet Studio</a><a href="/director">Director</a><a href="/script">Script</a><a href="/voice">Voices</a><a href="/series">Series</a><a href="/mouth-rig">Mouth Rig</a><a href="/recordings">Recordings</a><a href="/manual">Manual</a></header>
+<main>
+<h1>Home</h1><p class=sub id=status>Loading…</p>
+<div class=grid id=cards></div>
+<h2>Production pipeline</h2>
+<div class=pipe>
+<div class=step><span class=no>1</span><b>Script</b><span>Write or paste a script, auto-build a Director project.</span><p><a href="/script">Open Script Editor</a></p></div>
+<div class=step><span class=no>2</span><b>Voice</b><span>Voicebox cast voices, dialogue + timing.</span><p><a href="/voice">Open Voices</a></p></div>
+<div class=step><span class=no>3</span><b>Scene</b><span>Animate stills Draft/Final and lay out shots.</span><p><a href="/director">Open Director</a></p></div>
+<div class=step><span class=no>4</span><b>Mouth rig</b><span>Anchored clay visemes tracked to the face.</span><p><a href="/mouth-rig">Open Mouth Rig</a></p></div>
+<div class=step><span class=no>5</span><b>Render</b><span>Server-side render queue on your GPU.</span><p><a href="/director">Director → Render</a></p></div>
+<div class=step><span class=no>6</span><b>Export</b><span>Finished videos and puppets.</span><p><a href="/recordings">Open Recordings</a></p></div>
+</div>
+<h2>Characters — Universal Standard Rig</h2>
+<p class=sub id=std></p>
+<table><thead><tr><th>Character</th><th>Rig</th><th>Puppet export</th><th>Ch import checks</th><th></th></tr></thead><tbody id=chars><tr><td class=muted>Loading…</td></tr></tbody></table>
+<h2>Jobs</h2><div id=jobs class=card><span class=muted>Loading…</span></div>
+<h2>Apps &amp; integrations</h2>
+<div class=links>
+<a href="http://192.168.1.177:8188/" target=_blank>ComfyUI</a>
+<a href="http://192.168.1.177:31031/" target=_blank>Voicebox</a>
+<a href="http://192.168.1.177:31049/" target=_blank>RGB MoCap</a>
+<a href="http://192.168.1.177:3104/" target=_blank>DCAM v2</a>
+<a href="https://dcam.ctec-shop.co.uk/" target=_blank>DCAM</a>
+<a href="http://192.168.1.177:30109/" target=_blank>n8n</a>
+<a href="/integrations">Drive + n8n settings</a>
+<a href="http://192.168.1.177:31048/">Old dev Studio (31048)</a>
+<a href="http://192.168.1.177:31047/">Production Studio (31047)</a>
+</div>
+</main>
+<script>
+const el=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function load(){
+ try{
+  const o=await (await fetch('/api/v2/overview')).json();
+  el('status').textContent='GPU: '+(o.gpu?esc(o.gpu.name)+' · '+o.gpu.vram_used_mb+'/'+o.gpu.vram_total_mb+' MB · queue '+o.gpu.queue_running+' running, '+o.gpu.queue_pending+' waiting':'unavailable')+' · updated '+new Date().toLocaleTimeString('en-GB');
+  const c=[['Projects',o.counts.projects],['Characters',o.counts.characters],['Scenes',o.counts.scenes],['Exports',o.counts.exports],['Audio',o.counts.audio],['Jobs done',o.jobs.done],['Jobs running',o.jobs.running],['Jobs failed',o.jobs.failed]];
+  el('cards').innerHTML=c.map(x=>'<div class=card><div class=n>'+x[1]+'</div><div class=l>'+x[0]+'</div></div>').join('');
+  el('std').textContent='Default import: canvas '+o.standard.canvas.join('×')+', every character '+o.standard.target_height+'px tall, feet on baseline '+o.standard.baseline_y+', joints blended '+Math.round(o.standard.template_blend*100)+'% to the template skeleton — same scale, triggers, walk and behaviours for the whole cast.';
+  const ch=await (await fetch('/api/v2/characters')).json();
+  el('chars').innerHTML=ch.characters.length?ch.characters.map(x=>{
+   const v=x.validation; const badge=!x.puppet?'<span class="badge dim">no puppet yet</span>':v?(v.ok?'<span class="badge ok">PASS</span> <span class=muted>'+esc(v.checks.join(' · '))+'</span>':'<span class="badge bad">FAIL</span> <span class=muted>'+esc((v.errors||[]).join('; '))+'</span>'):'<span class="badge warn">checking…</span>';
+   return '<tr><td>'+esc(x.name)+'</td><td>'+(x.standard_rig?'<span class="badge ok">Standard</span>':'<span class="badge dim">legacy</span>')+'</td><td>'+(x.puppet?esc(x.puppet):'—')+'</td><td>'+badge+'</td><td>'+(x.puppet?'<a href="/Exports/'+encodeURIComponent(x.puppet)+'">Download</a>':'')+'</td></tr>'}).join(''):'<tr><td class=muted>No characters yet — import one in Puppet Studio.</td></tr>';
+  const j=await (await fetch('/api/v2/jobs')).json();
+  el('jobs').innerHTML=j.jobs.length?j.jobs.slice(0,15).map(x=>'<div><b>'+esc(x.type)+'</b> · '+esc(x.name||x.id)+' · '+esc(x.status)+(x.outputs?' · '+x.outputs.length+' files':'')+(x.error?' · <span style="color:#ff9d94">'+esc(x.error)+'</span>':'')+'</div>').join(''):'<span class=muted>No jobs yet this session.</span>';
+ }catch(e){el('status').textContent='Could not load status: '+e}
+}
+load(); setInterval(load,15000);
+</script>
